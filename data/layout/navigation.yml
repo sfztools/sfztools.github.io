@@ -21,7 +21,7 @@
   - label: "Wiki"
     icon_type: "book"
     icon_category: "fa"
-    url: "https://sfz.tools/sfizz-wiki"
+    url: "https://sfztools.github.io/sfizz-wiki"
 
   - label: "FAQ"
     icon_type: "question-circle"

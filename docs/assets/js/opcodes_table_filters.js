@@ -1,7 +1,7 @@
 $(function() {
 /*
 	Reads a search parameter from URL if any, e.g.:
-	https://sfz.tools/sfizz/development/status/opcodes/?q=ampeg_decay
+	https://sfztools.github.io/sfizz/development/status/opcodes/?q=ampeg_decay
 
 	c (category):  see _data/sfz/syntax.yml categories ids
 	q (query):     any string contained in the opcode name
