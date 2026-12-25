@@ -23,7 +23,7 @@ jobs:
           key: mkdocs-cache-${{ runner.os }}-${{ hashFiles('**/poetry.lock', '**/mkdocs.yml') }}
           path: .cache
       - name: Install dependencies
-        run: poetry install
+        run: poetry install --no-root
       - name: Download assets
         run: |
           poetry run python3 scripts/assets/download.py get_assets
