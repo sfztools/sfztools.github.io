@@ -5,19 +5,20 @@ title: Downloads
 
 <h2><i class="fab fa-linux fa-fw"></i>Linux</h2>
 
-Packages for a wide variety of Linux distributions.
+Archives of the development version, for the distributions with glibc 2.28 or later.
+They may be unstable. You can also [build] the stable version from source.
 
 <a
-  class="btn btn-primary"
-  href="https://software.opensuse.org/download.html?project=home%3Asfztools%3Asfizz&package=sfizz"
+  class="btn btn-warning"
+  href="https://github.com/sfztools/sfizz-ui/releases/download/nightly/sfizz-nightly-linux.tar.gz"
   role="button">
-  64-bit Stable
+  64-bit Current
 </a>
 <a
   class="btn btn-warning"
-  href="https://software.opensuse.org/download.html?project=home%3Asfztools%3Asfizz%3Adevelop&package=sfizz"
+  href="https://github.com/sfztools/sfizz-ui/releases/download/nightly/sfizz-nightly-linux-arm64.tar.gz"
   role="button">
-  64-bit Current
+  64-bit ARM Current
 </a>
 
 <h2><i class="fab fa-windows fa-fw"></i>Windows</h2>
@@ -67,4 +68,5 @@ Archive of the source code, available under a free software license.
 </a>
 
 
+[build]:    development/build/index.md
 [released]: https://github.com/sfztools/sfizz/releases/tag/{{ sfizz_release.version }}
