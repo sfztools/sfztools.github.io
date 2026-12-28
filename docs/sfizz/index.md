@@ -33,6 +33,10 @@ The standalone application plays the instruments without a workstation,
 from a MIDI keyboard or from the keyboard of the computer.
 The more advanced users may also use a [JACK] client.
 
+- **In web pages**
+
+[Add a player](web.md) to a page to try SFZ examples or whole instruments in the browser.
+
 - **For instrument makers**
 
 The hot reload ability helps you to design intruments. You are able to edit your custom

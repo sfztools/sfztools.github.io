@@ -28,6 +28,11 @@
     icon_category: "fa"
     url: "/sfizz/faq"
   -
+  - label: "Web Pages"
+    icon_type: "globe"
+    icon_category: "fa"
+    url: "/sfizz/web"
+
   - label: "API"
     icon_type: "code"
     icon_category: "fa"
