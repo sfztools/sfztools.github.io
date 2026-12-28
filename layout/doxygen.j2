@@ -15,172 +15,111 @@
 {%-endblock %}
 
 {%-block content %}
-{%-set path            = "data/" ~ page.meta.project ~ "/api/" ~ page.meta.filename ~ ".json" %}
-{%-set api             = load_json(abs_path(path)) %}
-{%-set repo_url        = config.extra.repo_owner_url ~ '/' ~ page.meta.project %}
-{%-set file_url        = repo_url ~ "/blob/" ~ config.extra.repo_branch ~ '/' ~ api.location %}
-{%-set functions_title = "Functions" %}
-{%-set typedefs_title  = "Enumerations" %}
+{%-set path     = "data/" ~ page.meta.project ~ "/api/" ~ page.meta.filename ~ ".json" %}
+{%-set api      = load_json(abs_path(path)) %}
+{%-set release  = load_yaml(abs_path("data/" ~ page.meta.project ~ "/release.yml")) %}
+{%-set repo_url = config.extra.repo_owner_url ~ '/' ~ page.meta.project %}
+{%-set file_url = repo_url ~ "/blob/" ~ release.version ~ '/' ~ api.location %}
+{%-set titles   = {
+  "define":   "Macros",
+  "enum":     "Enumerations",
+  "struct":   "Structures",
+  "typedef":  "Typedefs",
+  "function": "Functions"
+} %}
 
-{%-if api.kind == "page" %}
-  {%-set title = api.title %}
-{%-else %}
-  {%-if api.kind == "file" %}
-    {%-set title_suffix = "File" %}
-  {%-elif api.kind == "namespace" %}
-    {%-set title_suffix = "Namespace" %}
-  {%-elif api.kind == "class" %}
-    {%-set title_suffix = "Class" %}
-    {%-set functions_title = "Public Member Functions" %}
-    {%-set typedefs_title  = "Public Types" %}
-  {%-endif %}
-{%-endif %}
+{%-macro documentation(item) %}
+      {%-if item.brief %}<p>{{ item.brief }}</p>{%-endif %}
+      {{ item.description }}
+{%-endmacro %}
 
-{{-page.content }}
+{%-macro section(kind, title, content) %}
+      <dl class="section {{ kind }}">
+        <dt>{{ title }}</dt>
+        <dd>{{ content }}</dd>
+      </dl>
+{%-endmacro %}
 
-<h1><a href="{{ file_url }}">{{ api.name }}</a> {{ title_suffix }} Reference</h1>
-{%-if api.language == "C++" and api.kind == "class" %}
-<p><code>#include &lt;{{ api.include }}&gt;</code></p><hr/>
-{%-endif %}
-{%-if api.brief %}
-{{ api.brief }}
-{%-endif %}
-{%-if page.content %}
+{%-macro sections(item) %}
+      {%-if item.return %}{{ section("return", "Returns", item.return) }}{%-endif %}
+      {%-for part in item.sections %}{{ section("par", part.title, part.text) }}{%-endfor %}
+      {%-if item.since %}{{ section("since", "Since", item.since) }}{%-endif %}
+      {%-if item.note %}{{ section("note", "Note", item.note) }}{%-endif %}
+{%-endmacro %}
+
+<h1><a href="{{ file_url }}">{{ api.name }}</a> File Reference</h1>
+{{ documentation(api) }}
+{{ sections(api) }}
 {{ page.content }}
-{%-endif %}
-{%-for def in api.definitions if "private" not in def.kind %}
-  {%-if def.kind == "enum" or def.kind == "public-type" %}
-<h2 class="groupheader">{{ typedefs_title }}</h2>
-    {%-for member in def.members %}
-<h3 class="memtitle">{{ member.name }}</h3>
-  <div class="memitem">
-    <div class="memdoc">
-      <span class="type">enum</span>&nbsp;{{ member.name }}&nbsp;&#123;<br/>
-      {%-for value in member["values"] %}
-        <b class="tab">{{ value.name }}</b>
-        {{ value.initializer }}<br/>
-      {%-endfor %}
-&#125;
-      <p>{{ member.brief }}</p>
-      {%-if member.since %}
-        <dl class="section since">
-          <dt>Since</dt>
-          <dd>{{ member.since }}</dd>
-        </dl>
-      {%-endif %}
-    </div>
-  </div>
-    {%-endfor %}
-  <hr/>
-  {%-elif def.kind == "func" or def.kind == "public-func" %}
-<h2 class="groupheader" id="functions">{{ functions_title }}</h2>
-    {%-for function in def.members %}
-      {%-set function_brief = function.brief if function_brief != none %}
-      {#
-        Skip functions without description
-        TODO: Make this configurable by Doxyfile
-      #}
-      {%-set function_description = function.description %}
-<h3 class="memtitle" id="{{ function.name }}">{{ function.name }}</h3>
+
+{%-for def in api.definitions %}
+<h2 class="groupheader" id="{{ def.kind }}s">{{ titles[def.kind] }}</h2>
+  {%-for member in def.members %}
+<h3 class="memtitle" id="{{ member.name }}">{{ member.name }}</h3>
   <div class="memitem">
     <div class="memproto">
       <table class="memname"><tbody>
         <tr>
+    {%-if def.kind == "function" %}
           <td class="memname">
-            {%-if function.type %}<span class="type">{{ function.type }}</span>{%-endif %}
-            <span class="func">{{ function.name }}</span>
+            <span class="type">{{ member.type }}</span>
+            <span class="func">{{ member.name }}</span>
           </td>
           <td>&#40;</td>
-      {%-for param in function.params %}
-        {%-if api.language != "Python" %}
+      {%-for param in member.params %}
           <td class="paramtype">{{ param.type }}</td>
-        {%-endif %}
           <td class="paramname"><em>{{ param.name }}</em></td>
         {%-if not loop.last %}
           <td>,</td>
         {%-endif %}
       {%-endfor %}
           <td>&#41;</td>
-          <td></td>
+    {%-else %}
+          <td class="memname">
+      {%-if def.kind == "define" %}
+            <span class="type">#define</span> <b>{{ member.name }}</b> {{ member.initializer }}
+      {%-elif def.kind == "typedef" %}
+            <span class="type">typedef</span> {{ member.declaration }}
+      {%-elif def.kind == "struct" %}
+            <span class="type">{{ member.type }}</span> <b>{{ member.name }}</b>
+      {%-else %}
+            <span class="type">enum</span> <b>{{ member.name }}</b>
+      {%-endif %}
+          </td>
+    {%-endif %}
         </tr>
       </tbody></table>
     </div>
     <div class="memdoc">
-      {%-if function_brief %}<p>{{ function_brief }}</p>{%-endif %}
-      {%-if function_description %}{{ function_description }}{%-endif %}
-      {%-if function.params %}
+      {{ documentation(member) }}
+    {%-if member.fields %}
+      <dl class="params">
+        <dt>{{ "Values" if def.kind == "enum" else "Members" }}</dt>
+        <dd>
+      {%-for item in member.fields %}
+          <div><code>{{ item.declaration }}</code></div>
+          <div class="tab">{{ documentation(item) }}</div>
+      {%-endfor %}
+        </dd>
+      </dl>
+    {%-endif %}
+    {%-if member.params %}
       <dl class="params">
         <dt>Parameters</dt>
         <dd>
           <table class="params"><tbody>
-        {%-for param in function.params %}
+      {%-for param in member.params %}
             <tr><td class="paramname">{{ param.name }}</td>
-            {%-if param.description %}<td>{{ param.description }}</td>{%-endif %}</tr>
-        {%-endfor %}
+            <td>{{ param.description }}</td></tr>
+      {%-endfor %}
           </tbody></table>
         </dd>
       </dl>
-      {%-endif %}
-      {%-if function.return %}
-      <dl class="section return">
-        <dt>Returns</dt>
-        <dd>{{ function.return }}</dd>
-      </dl>
-      {%-endif %}
-      {%-if function.since %}
-      <dl class="section since">
-        <dt>Since</dt>
-        <dd>{{ function.since }}</dd>
-      </dl>
-      {%-endif %}
-      {%-if function.note %}
-      <dl class="section note">
-        <dt>Note</dt>
-        <dd>{{ function.note }}</dd>
-      </dl>
-      {%-endif %}
+    {%-endif %}
+      {{ sections(member) }}
     </div>
   </div>
-      {%-set function_brief       = none %}
-      {%-set function_description = none %}
-    {%-endfor %}
-  {%-else %}
-    {%-if   def.kind == "define" %} {%-set group_title = "Macros" %}
-    {%-elif def.kind == "typedef" %}{%-set group_title = "Typedefs" %}
-    {%-endif %}
-
-    {%-if group_title %}<h2 class="groupheader">{{ group_title }}</h2>{%-endif %}
-    {%-for member in def.members %}
-      {%-if def.kind == "define" %}
-        {%-set memname = "<span class='type'>#define</span> <b>"
-          + member.name + " " + member.initializer + "</b>" %}
-      {%-elif def.kind == "typedef" %}
-        {%-set memname = "<span class='type'>typedef " + member.type
-          + "</span> <b>" + member.name + "</b>" %}
-      {%-endif %}
-<h3 class="memtitle">{{ member.name }}</h3>
-<div class="memitem">
-  <div class="memproto">
-    <table class="memname">
-      <tr>
-        <td class="memname">
-          {%-if memname %}{{ memname }}{%-endif %}
-        </td>
-      </tr>
-    </table>
-  </div>
-  <div class="memdoc">
-    <p>{{ member.brief }}</p>
-      {%-if member.since %}
-    <dl class="section since">
-      <dt>Since</dt>
-      <dd>{{ member.since }}</dd>
-    </dl>
-      {%-endif %}
-  </div>
-</div>
-    {%-endfor %}
-  {%-endif %}
+  {%-endfor %}
 {%-endfor %}
 {%-endblock %} {#-block content #}
 {%-endblock %} {#-block main #}

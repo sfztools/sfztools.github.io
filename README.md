@@ -34,6 +34,17 @@ date and [front-matter], or by running the following command:
 $ ./new_post.sh "New post title" "<author_name>"
 ```
 
+## Updating for a release of sfizz
+
+After the releases of [sfizz] and [sfizz-plugins] are published:
+
+```bash
+# version and date of the downloads page
+$ poetry run python scripts/release.py get sfztools/sfizz data/sfizz/release.yml
+# API pages, from a checkout of the release; needs Doxygen
+$ python3 scripts/api.py path/to/sfizz
+```
+
 
 [AnchorJS]:          https://www.bryanbraun.com/anchorjs/
 [Bootstrap]:         https://getbootstrap.com/
@@ -46,4 +57,6 @@ $ ./new_post.sh "New post title" "<author_name>"
 [MKDocs]:            https://www.mkdocs.org/
 [poetry]:            https://python-poetry.org/
 [SASS]:              https://sass-lang.com/
+[sfizz]:             https://github.com/sfztools/sfizz/
+[sfizz-plugins]:     https://github.com/sfztools/sfizz-plugins/
 [SIL OFL 1.1]:       https://scripts.sil.org/cms/scripts/page.php?item_id=OFL

@@ -28,8 +28,10 @@ and the quality improves with every release.
 - **Ready-to-use**
 
 The synthesizer is available as audio workstation plugins,
-in [VST3i], [Audio Unit] and [LV2] formats.
-The more advanced users may also use a standalone [JACK] client.
+in [CLAP], [VST3i], [Audio Unit] and [LV2] formats.
+The standalone application plays the instruments without a workstation,
+from a MIDI keyboard or from the keyboard of the computer.
+The more advanced users may also use a [JACK] client.
 
 - **For instrument makers**
 
@@ -50,6 +52,7 @@ You are welcome to watch the media and support their work.
 - [How to use Virtual Playing Orchestra in Ardour] by unfa
 
 
+[CLAP]:                     https://cleveraudio.org/
 [JACK]:                     https://jackaudio.org/
 [LV2]:                      https://lv2plug.in/
 [VST3i]:                    https://www.steinberg.net/en/company/technologies/vst3.html
