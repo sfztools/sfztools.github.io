@@ -5,9 +5,9 @@ with open("data/sfizz/support.yml") as f:
 
 # FIXME: hardcoded percentages until working SVG badge generator calc
 done = {
-  "ARIA":  45,
-  "SFZv1": 96,
-  "SFZv2": 44
+  "ARIA":  68,
+  "SFZv1": 98,
+  "SFZv2": 50
 }
 for name in ["ARIA", "SFZv1", "SFZv2"]:
   with mkdocs_gen_files.open("templates/badge_status.svg", "r") as f:

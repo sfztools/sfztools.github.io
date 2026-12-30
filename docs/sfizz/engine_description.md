@@ -10,7 +10,7 @@ plugins are working. A high-level overview is presented in the following diagram
 
 <pre class="mermaid">
 graph TD
-A[C and C++ API entry point]
+A[C API entry point]
 B[Synth]
 C[1. Region list]
 D[2. Common resources and state<br><br>File pool<br>Envelope pool<br>LFO pool<br>Buffer pool<br>Midi state<br>...]
@@ -157,13 +157,10 @@ and pass around because they only refer to characters in the file that are store
 inside the `Parser` class, so feel free to create vectors of them and move them
 around.
 
-Note that you may also derive the [loadSfzFile()] method if you have
+Note that you may also derive the `loadSfzFile()` method if you have
 any processing you need to do before the actual parsing happens.
 
 ## Building the region list in sfizz
 
 The callback method from sfizz is actually quite similar to the one shown above,
 except that instead of printing the region we actually fill a big structure from it.
-
-
-[loadSfzFile()]: api/sfizz.hpp.md/#loadSfzFile

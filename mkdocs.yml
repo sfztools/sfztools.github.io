@@ -15,7 +15,6 @@ extra:
   show_logo:       true
   show_name:       true
   repo_owner_url:  "https://github.com/sfztools"
-  repo_branch:     "master"
   data:
     layout:
       cards: "data/layout/cards.yml"
@@ -24,7 +23,6 @@ extra:
       api:
         message:   "data/sfizz/api/sfizz_message.h.json"
         sfizz_h:   "data/sfizz/api/sfizz.h.json"
-        sfizz_hpp: "data/sfizz/api/sfizz.hpp.json"
       support:     "data/sfizz/support.yml"
     sfz:           "data/sfz/syntax.yml"
 extra_css:
@@ -79,7 +77,6 @@ plugins:
 # include_dir_to_nav: {}
   macros:
     include_yaml:
-    - sfizz_hpp:            "data/sfizz/api/sfizz.hpp.json"
     - sfizz_h:              "data/sfizz/api/sfizz.h.json"
     - sfizz_message_h:      "data/sfizz/api/sfizz_message.h.json"
     - sfizz_release:        "data/sfizz/release.yml"

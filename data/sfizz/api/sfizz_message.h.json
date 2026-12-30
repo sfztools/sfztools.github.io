@@ -1,100 +1,389 @@
 {
   "name": "sfizz_message.h",
-  "kind": "file",
-  "include": "stdint.h",
   "location": "src/sfizz_message.h",
-  "language": "C++",
-  "doxygen_version": "1.9.1",
+  "doxygen_version": "1.9.8",
   "definitions": [
+    {
+      "kind": "define",
+      "members": [
+        {
+          "name": "SFIZZ_PATH_LOG_DEBUG",
+          "initializer": "\"/log/debug\"",
+          "brief": "Well-known paths for the log/trace/event messages emitted by the synth engine.",
+          "description": "<p>The messages are split in three namespaces, by audience:</p><ul><li>/log: human-readable text, for consoles and log files.</li><li>/trace: engine diagnostics, for debugging tools and visualizers. Traces can be sent for every note or every block, and their arguments refer to engine internals (voice ids, region indices) whose meaning may change between versions.</li><li>/event: engine state changes a host or UI reacts to, e.g. to refresh its display. Events are rare and form a stable interface: an argument that also has a read path in <a href=\"../sfizz.h/#sfizz_send_message\">sfizz_send_message()</a> carries the same value (e.g. \"/sw/last/current\" or \"/num_regions\"), and a client can query the rest of the engine state in response. A new message whose subscribers would mostly be hosts goes under /event; one that exposes engine internals or is sent at audio rate goes under /trace.</li></ul><p>Text log messages live under /log and carry two strings (\"ss\"):</p><ul><li>SFIZZ_PATH_LOG_DEBUG/INFO/WARNING/ERROR: \"ss\" (text, source), where the source names the emitting component (e.g. \"filepool\") and is the empty string for untagged messages. The signature is always \"ss\".</li></ul><p>Typed engine trace events live under /trace and carry OSC arguments:</p><ul><li>SFIZZ_PATH_TRACE_VOICE_STARTED: \"iiifi\" (voice id, region index, note, velocity, trigger). The trigger is 0 for a note-on, 1 for a note-off (the release regions) and 2 for a CC, in which case the note is the pitch_keycenter of the region.</li><li>SFIZZ_PATH_TRACE_VOICE_ENDED: \"i\" (voice id)</li><li>SFIZZ_PATH_TRACE_VOICE_RELEASED: \"i\" (voice id), sent once when the voice enters its release: note-off, pedal up, off_by or stealing. A voice may end without it, e.g. at the end of its sample.</li><li>SFIZZ_PATH_TRACE_VOICE_RELEASE_CANCELLED: \"i\" (voice id), the sustain pedal brought a released voice back (hint_sustain_cancels_release); it may be released again later.</li><li>SFIZZ_PATH_TRACE_VOICE_STOLEN: \"i\" (stolen voice id)</li><li>SFIZZ_PATH_TRACE_VOICE_PARAMS: \"ifff\" (voice id, gain in dB, pitch ratio, base frequency in Hz)</li></ul><p>Engine state changes live under /event and carry OSC arguments:</p><ul><li>SFIZZ_PATH_EVENT_LOADED: \"si\" (SFZ file path, number of regions), sent from the control thread after a file or string was loaded (or reloaded) successfully.</li><li>SFIZZ_PATH_EVENT_KEYSWITCH: \"i\" (new current keyswitch, as read by \"/sw/last/current\"), sent from the real-time thread when an incoming note changes the current sw_last keyswitch.</li></ul><p>OSC wildcard subscriptions are supported:</p><ul><li>A trailing \"/*\" matches direct children (OSC 1.0), e.g. \"/log/*\" for all text logs or \"/trace/voice/*\" for all voice events.</li><li>A trailing \"//*\" matches the whole subtree at any depth (OSC 1.1), e.g. \"/trace//*\" for all trace events or \"//*\" for everything.</li></ul>",
+          "since": "2.0.0"
+        },
+        {
+          "name": "SFIZZ_PATH_LOG_INFO",
+          "initializer": "\"/log/info\""
+        },
+        {
+          "name": "SFIZZ_PATH_LOG_WARNING",
+          "initializer": "\"/log/warning\""
+        },
+        {
+          "name": "SFIZZ_PATH_LOG_ERROR",
+          "initializer": "\"/log/error\""
+        },
+        {
+          "name": "SFIZZ_PATH_TRACE_VOICE_STARTED",
+          "initializer": "\"/trace/voice/started\""
+        },
+        {
+          "name": "SFIZZ_PATH_TRACE_VOICE_ENDED",
+          "initializer": "\"/trace/voice/ended\""
+        },
+        {
+          "name": "SFIZZ_PATH_TRACE_VOICE_RELEASED",
+          "initializer": "\"/trace/voice/released\""
+        },
+        {
+          "name": "SFIZZ_PATH_TRACE_VOICE_RELEASE_CANCELLED",
+          "initializer": "\"/trace/voice/release_cancelled\""
+        },
+        {
+          "name": "SFIZZ_PATH_TRACE_VOICE_STOLEN",
+          "initializer": "\"/trace/voice/stolen\""
+        },
+        {
+          "name": "SFIZZ_PATH_TRACE_VOICE_PARAMS",
+          "initializer": "\"/trace/voice/params\""
+        },
+        {
+          "name": "SFIZZ_PATH_EVENT_LOADED",
+          "initializer": "\"/event/loaded\""
+        },
+        {
+          "name": "SFIZZ_PATH_EVENT_KEYSWITCH",
+          "initializer": "\"/event/keyswitch\""
+        }
+      ]
+    },
+    {
+      "kind": "enum",
+      "members": [
+        {
+          "name": "sfizz_log_level_t",
+          "brief": "Severity level of a text log record.",
+          "since": "2.0.0",
+          "fields": [
+            {
+              "name": "SFIZZ_LOG_DEBUG",
+              "declaration": "<b>SFIZZ_LOG_DEBUG</b> = 0",
+              "brief": "Debug message."
+            },
+            {
+              "name": "SFIZZ_LOG_INFO",
+              "declaration": "<b>SFIZZ_LOG_INFO</b>",
+              "brief": "Informational message."
+            },
+            {
+              "name": "SFIZZ_LOG_WARNING",
+              "declaration": "<b>SFIZZ_LOG_WARNING</b>",
+              "brief": "Warning message."
+            },
+            {
+              "name": "SFIZZ_LOG_ERROR",
+              "declaration": "<b>SFIZZ_LOG_ERROR</b>",
+              "brief": "Error message."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "struct",
+      "members": [
+        {
+          "name": "sfizz_blob_t",
+          "type": "struct",
+          "brief": "Representation of a binary blob in OSC format.",
+          "since": "1.0.0",
+          "fields": [
+            {
+              "name": "data",
+              "declaration": "const uint8_t * <b>data</b>",
+              "brief": "Pointer to the data."
+            },
+            {
+              "name": "size",
+              "declaration": "uint32_t <b>size</b>",
+              "brief": "Data size."
+            }
+          ]
+        },
+        {
+          "name": "sfizz_arg_t",
+          "type": "union",
+          "brief": "Representation of an argument of variant type in OSC format as a union.",
+          "since": "1.0.0",
+          "fields": [
+            {
+              "name": "i",
+              "declaration": "int32_t <b>i</b>",
+              "brief": "int32_t union value"
+            },
+            {
+              "name": "h",
+              "declaration": "int64_t <b>h</b>",
+              "brief": "int64_t union value"
+            },
+            {
+              "name": "f",
+              "declaration": "float <b>f</b>",
+              "brief": "float union value"
+            },
+            {
+              "name": "d",
+              "declaration": "double <b>d</b>",
+              "brief": "double union value"
+            },
+            {
+              "name": "s",
+              "declaration": "const char * <b>s</b>",
+              "brief": "char* union value"
+            },
+            {
+              "name": "b",
+              "declaration": "const <a href=\"#sfizz_blob_t\">sfizz_blob_t</a> * <b>b</b>",
+              "brief": "blob union value"
+            },
+            {
+              "name": "m",
+              "declaration": "uint8_t <b>m</b>[4]",
+              "brief": "4-byte midi message union value"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_value_t",
+          "type": "struct",
+          "brief": "A typed value exchanged with <a href=\"../sfizz.h/#sfizz_set_option\">sfizz_set_option()</a>, <a href=\"../sfizz.h/#sfizz_get_option\">sfizz_get_option()</a> and <a href=\"../sfizz.h/#sfizz_query_instrument\">sfizz_query_instrument()</a>.",
+          "description": "<p>The <code>type</code> field uses the same OSC type tags as sfizz_receive_t:</p><ul><li><code>'i'</code>: 32-bit signed integer (<code>i</code>)</li><li><code>'h'</code>: 64-bit signed integer (<code>h</code>)</li><li><code>'f'</code>: 32-bit floating point (<code>f</code>)</li><li><code>'s'</code>: null-terminated UTF-8 string (<code>s</code>)</li><li><code>'b'</code>: binary blob (<code>b</code>)</li><li><code>'T'</code>: boolean true (no union member)</li><li><code>'F'</code>: boolean false (no union member)</li><li><code>'N'</code>: nil / no value (no union member)</li></ul>",
+          "since": "2.0.0",
+          "fields": [
+            {
+              "name": "type",
+              "declaration": "char <b>type</b>"
+            },
+            {
+              "name": "i",
+              "declaration": "int32_t <b>i</b>"
+            },
+            {
+              "name": "h",
+              "declaration": "int64_t <b>h</b>"
+            },
+            {
+              "name": "f",
+              "declaration": "float <b>f</b>"
+            },
+            {
+              "name": "s",
+              "declaration": "const char * <b>s</b>"
+            },
+            {
+              "name": "b",
+              "declaration": "<a href=\"#sfizz_blob_t\">sfizz_blob_t</a> <b>b</b>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_log_record_t",
+          "type": "struct",
+          "brief": "A buffered text log record, as pumped by <a href=\"../sfizz.h/#sfizz_pump_log\">sfizz_pump_log()</a>",
+          "since": "2.0.0",
+          "fields": [
+            {
+              "name": "delay",
+              "declaration": "int <b>delay</b>",
+              "brief": "The delay of the message in the block, in samples."
+            },
+            {
+              "name": "level",
+              "declaration": "<a href=\"#sfizz_log_level_t\">sfizz_log_level_t</a> <b>level</b>",
+              "brief": "The severity level."
+            },
+            {
+              "name": "length",
+              "declaration": "uint32_t <b>length</b>",
+              "brief": "The length of the text, excluding the terminating null."
+            },
+            {
+              "name": "text",
+              "declaration": "const char * <b>text</b>",
+              "brief": "The text; only valid during the sink call."
+            },
+            {
+              "name": "source",
+              "declaration": "const char * <b>source</b>",
+              "brief": "The emitting component (e.g.",
+              "description": "<p>\"filepool\"), or NULL if untagged; static storage</p>"
+            }
+          ]
+        }
+      ]
+    },
     {
       "kind": "typedef",
       "members": [
         {
           "name": "sfizz_receive_t",
-          "type": "void()",
+          "declaration": "void <b>sfizz_receive_t</b>(void *data, int delay, const char *path, const char *sig, const sfizz_arg_t *args)",
           "brief": "Generic message receiving function.",
           "since": "1.0.0"
+        },
+        {
+          "name": "sfizz_log_sink_t",
+          "declaration": "void <b>sfizz_log_sink_t</b>(void *data, const sfizz_log_record_t *record)",
+          "brief": "Function receiving buffered log records from <a href=\"../sfizz.h/#sfizz_pump_log\">sfizz_pump_log()</a>",
+          "since": "2.0.0"
         }
       ]
     },
     {
-      "kind": "func",
+      "kind": "function",
       "members": [
         {
+          "name": "sfizz_value_int",
+          "type": "<a href=\"#sfizz_value_t\">sfizz_value_t</a>",
+          "brief": "Construct a 32-bit integer <a href=\"#sfizz_value_t\">sfizz_value_t</a>.",
+          "since": "2.0.0",
+          "params": [
+            {
+              "name": "value",
+              "type": "int32_t",
+              "description": ""
+            }
+          ]
+        },
+        {
+          "name": "sfizz_value_int64",
+          "type": "<a href=\"#sfizz_value_t\">sfizz_value_t</a>",
+          "brief": "Construct a 64-bit integer <a href=\"#sfizz_value_t\">sfizz_value_t</a>.",
+          "since": "2.0.0",
+          "params": [
+            {
+              "name": "value",
+              "type": "int64_t",
+              "description": ""
+            }
+          ]
+        },
+        {
+          "name": "sfizz_value_float",
+          "type": "<a href=\"#sfizz_value_t\">sfizz_value_t</a>",
+          "brief": "Construct a floating-point <a href=\"#sfizz_value_t\">sfizz_value_t</a>.",
+          "since": "2.0.0",
+          "params": [
+            {
+              "name": "value",
+              "type": "float",
+              "description": ""
+            }
+          ]
+        },
+        {
+          "name": "sfizz_value_bool",
+          "type": "<a href=\"#sfizz_value_t\">sfizz_value_t</a>",
+          "brief": "Construct a boolean <a href=\"#sfizz_value_t\">sfizz_value_t</a>.",
+          "since": "2.0.0",
+          "params": [
+            {
+              "name": "value",
+              "type": "bool",
+              "description": ""
+            }
+          ]
+        },
+        {
+          "name": "sfizz_value_string",
+          "type": "<a href=\"#sfizz_value_t\">sfizz_value_t</a>",
+          "brief": "Construct a string <a href=\"#sfizz_value_t\">sfizz_value_t</a>.",
+          "since": "2.0.0",
+          "params": [
+            {
+              "name": "value",
+              "type": "const char *",
+              "description": ""
+            }
+          ]
+        },
+        {
           "name": "sfizz_prepare_message",
-          "type": "SFIZZ_EXPORTED_API uint32_t",
+          "type": "uint32_t",
           "brief": "Convert the message to OSC using the provided output buffer.",
-          "return": "The size necessary to store the converted message in entirety, <= capacity if the written message is valid.",
           "since": "1.0.0",
+          "return": "The size necessary to store the converted message in entirety, &lt;= capacity if the written message is valid.",
           "params": [
             {
               "name": "buffer",
               "type": "void *",
-              "description": "The output buffer"
+              "description": "<p>The output buffer</p>"
             },
             {
               "name": "capacity",
               "type": "uint32_t",
-              "description": "The capacity of the buffer"
+              "description": "<p>The capacity of the buffer</p>"
             },
             {
               "name": "path",
               "type": "const char *",
-              "description": "The path"
+              "description": "<p>The path</p>"
             },
             {
               "name": "sig",
               "type": "const char *",
-              "description": "The signature"
+              "description": "<p>The signature</p>"
             },
             {
               "name": "args",
-              "type": "const <a href='#sfizz_arg_t'>sfizz_arg_t</a> *",
-              "description": "The arguments"
+              "type": "const <a href=\"#sfizz_arg_t\">sfizz_arg_t</a> *",
+              "description": "<p>The arguments</p>"
             }
           ]
         },
         {
           "name": "sfizz_extract_message",
-          "type": "SFIZZ_EXPORTED_API int32_t",
+          "type": "int32_t",
           "brief": "Extract the contents of an OSC message.",
-          "return": "On success, this is the number of bytes read. On failure, it is 0 if the OSC message is invalid, -1 if there was not enough buffer for the arguments.",
           "since": "1.0.0",
+          "return": "On success, this is the number of bytes read. On failure, it is 0 if the OSC message is invalid, -1 if there was not enough buffer for the arguments.",
           "params": [
             {
               "name": "srcBuffer",
               "type": "const void *",
-              "description": "The data of the OSC message"
+              "description": "<p>The data of the OSC message</p>"
             },
             {
               "name": "srcCapacity",
               "type": "uint32_t",
-              "description": "The size of the OSC message"
+              "description": "<p>The size of the OSC message</p>"
             },
             {
               "name": "argsBuffer",
               "type": "void *",
-              "description": "A buffer where the function can allocate the arguments"
+              "description": "<p>A buffer where the function can allocate the arguments</p>"
             },
             {
               "name": "argsCapacity",
               "type": "uint32_t",
-              "description": "The capacity of the argument buffer"
+              "description": "<p>The capacity of the argument buffer</p>"
             },
             {
               "name": "outPath",
               "type": "const char **",
-              "description": "A pointer to the variable which receives the path"
+              "description": "<p>A pointer to the variable which receives the path</p>"
             },
             {
               "name": "outSig",
               "type": "const char **",
-              "description": "A pointer to the variable which receives the signature"
+              "description": "<p>A pointer to the variable which receives the signature</p>"
             },
             {
               "name": "outArgs",
-              "type": "const <a href='#sfizz_arg_t'>sfizz_arg_t</a> **",
-              "description": "A pointer to the variable which receives the arguments"
+              "type": "const <a href=\"#sfizz_arg_t\">sfizz_arg_t</a> **",
+              "description": "<p>A pointer to the variable which receives the arguments</p>"
             }
           ]
         }

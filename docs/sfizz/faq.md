@@ -32,12 +32,20 @@ It has also some [search filters]:
 **Q: I can't load any sfz or scala file, selecting the menu / clicking the
 button does nothing.**
 
-**A**: The file requester depends on the `zenity` package, which probably is
-missing in your system.
+**A**: The file dialog needs a desktop portal (the package `xdg-desktop-portal`
+and the one for your desktop), `zenity` or `kdialog`. Install one of them,
+or drop the file on the window of sfizz.
+The versions before 2.0 only use `zenity`.
+
+**Q: The window of sfizz doesn't open, or tells that Vulkan is not available.**
+
+**A**: The window needs a [Vulkan] driver, which depends on your graphics card.
+On Debian and Ubuntu, the package `mesa-vulkan-drivers` has most of the free ones.
 
 
 [freepats]:       https://freepats.zenvoid.org/
 [sfzformat]:      https://sfzformat.com/
 [sfzinstruments]: https://sfzinstruments.github.io/
 [here]:           development/status/opcodes/index.md
+[Vulkan]:         https://www.vulkan.org/
 [search filters]: https://github.com/sfztools/sfztools.github.io/wiki/Opcode-Support-Table-Filters

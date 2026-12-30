@@ -1,59 +1,81 @@
 {
   "name": "sfizz.h",
-  "kind": "file",
-  "brief": "sfizz public C API.",
-  "include": "sfizz_message.h",
   "location": "src/sfizz.h",
-  "language": "C++",
-  "doxygen_version": "1.9.1",
+  "doxygen_version": "1.9.8",
+  "brief": "sfizz public C API.",
+  "description": "<p>sfizz is a synthesizer for SFZ instruments.</p><p>The synthesizer must be operated under indicated constraints in order to guarantee thread-safety.</p><p>At any given time, no more than 2 tasks must interact in parallel with this library:</p><ul><li>a processing tasks <b>RT</b> for audio and MIDI, which can be real-time</li><li>a Control tasks <b>CT</b></li></ul><p>The tasks RT and CT can be assumed by different threads over the lifetime, as long as the switch is adequately synchronized. If real-time processing is not required, it's acceptable for the 2 tasks can be assumed by a single thread.</p><p>Where one or more following items are indicated on a function, the constraints apply.</p><ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li><li><b>CT:</b> the function must be invoked from the Control thread</li><li><b>OFF:</b> the function cannot be invoked while a thread is calling <b>RT</b> functions</li></ul><p>The functions which send an event, such as a note, a CC or a tempo, take its delay: its frame in the block of the next call to <a href=\"#sfizz_render_block\">sfizz_render_block()</a>, starting from 0. Send the events in the order of their delays. The synth applies them in the order of the calls, so an event sent after a later one does not change what that one did, and can replace it.</p>",
   "definitions": [
-    {
-      "kind": "define",
-      "members": [
-        {
-          "name": "SFIZZ_OUT_OF_BOUNDS_LABEL_INDEX",
-          "initializer": "(-1)",
-          "brief": "Index out of bound error for the requested CC/key label.",
-          "since": "0.4.0"
-        }
-      ]
-    },
     {
       "kind": "enum",
       "members": [
         {
-          "name": "sfizz_oversampling_factor_t",
-          "brief": "Oversampling factor.",
-          "since": "0.2.0",
-          "values": [
+          "name": "sfizz_export_mode_t",
+          "brief": "How <a href=\"#sfizz_save_file\">sfizz_save_file()</a> lays out the headers of the saved file.",
+          "since": "2.0.0",
+          "fields": [
             {
-              "name": "SFIZZ_OVERSAMPLING_X1",
-              "initializer": "= 1"
+              "name": "SFIZZ_EXPORT_FLAT",
+              "declaration": "<b>SFIZZ_EXPORT_FLAT</b>",
+              "brief": "Only &lt;region&gt; headers, each with all of its opcodes.",
+              "description": "<p>The polyphony limits of &lt;global&gt;, &lt;master&gt; and &lt;group&gt; headers are lost.</p>"
             },
             {
-              "name": "SFIZZ_OVERSAMPLING_X2",
-              "initializer": "= 2"
+              "name": "SFIZZ_EXPORT_GROUPS_ONLY",
+              "declaration": "<b>SFIZZ_EXPORT_GROUPS_ONLY</b>",
+              "brief": "A &lt;group&gt; for each loaded group, holding the opcodes all of its regions share.",
+              "description": "<p>&lt;global&gt; and &lt;master&gt; are only written to keep their polyphony limits.</p>"
             },
             {
-              "name": "SFIZZ_OVERSAMPLING_X4",
-              "initializer": "= 4"
-            },
-            {
-              "name": "SFIZZ_OVERSAMPLING_X8",
-              "initializer": "= 8"
+              "name": "SFIZZ_EXPORT_ORIGINAL_STRUCTURE",
+              "declaration": "<b>SFIZZ_EXPORT_ORIGINAL_STRUCTURE</b>",
+              "brief": "The loaded &lt;global&gt;, &lt;master&gt; and &lt;group&gt; headers, each holding the opcodes that all of the regions below it share."
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "kind": "struct",
+      "members": [
         {
-          "name": "sfizz_process_mode_t",
-          "brief": "Processing mode.",
-          "since": "0.5.0",
-          "values": [
+          "name": "sfizz_file_callbacks_t",
+          "type": "struct",
+          "brief": "How the synth reads the files of the host: the SFZ file, the files that it includes and its samples.",
+          "description": "<p>The paths that the synth asks for start from the path given to <a href=\"#sfizz_load_file_from_source\">sfizz_load_file_from_source()</a> or <a href=\"#sfizz_load_string_from_source\">sfizz_load_string_from_source()</a>. When loading \"Piano/main.sfz\", its sample \"../Samples/a.wav\" is asked for as \"Samples/a.wav\". They are in UTF-8 and separated by slashes, and they are not URLs. The current directory plays no part.</p><p>The synth calls resolve on the control thread, in the functions which load an SFZ file and in <a href=\"#sfizz_set_preload_size\">sfizz_set_preload_size()</a>. It calls the functions about the open files there and on its background threads too, possibly several at once, as long as an instrument loaded from the source plays: the samples stream from their files, which are opened again when needed. When freewheeling, the thread which renders can also do it. The audio thread never does it in live mode. Each open file is used by one thread at a time.</p><p>If synths with different control threads share a source, they can also call resolve at the same time.</p><p>These functions must not call the synth. All of them are required, except release.</p>",
+          "since": "2.0.0",
+          "fields": [
             {
-              "name": "SFIZZ_PROCESS_LIVE"
+              "name": "resolve",
+              "declaration": "bool(*<b>resolve</b>)(void *data, const char *path, const char **id, int64_t *version)",
+              "brief": "Finds a file from its path, or returns false if there is no such file.",
+              "description": "<p>It is called several times for the same file, so it should be fast.</p><ul><li>id is what to give to open for this file. It is the path, unless this function changes it to another string. The synth copies that string as soon as this function returns, and never frees it. It must then belong to the host, for instance in data, and not be a local variable. The id must be the same each time, and tell the files apart. For samples it should end with the file name: the headerless formats are only known by it.</li><li>version is a number that changes with the content of the file, such as a modification time. It is 0 unless this function changes it. A load does not read a sample again if it is still in memory with the same number, so with a constant number it can miss a change of the file.</li></ul>"
             },
             {
-              "name": "SFIZZ_PROCESS_FREEWHEELING"
+              "name": "open",
+              "declaration": "void *(*<b>open</b>)(void *data, const char *id)",
+              "brief": "Opens a file by its id and returns a handle, or NULL if it cannot be read."
+            },
+            {
+              "name": "read",
+              "declaration": "int64_t(*<b>read</b>)(void *data, void *file, uint64_t offset, void *buffer, size_t count)",
+              "brief": "Reads up to count bytes from offset, which may be past the end.",
+              "description": "<p>Returns the number of bytes read, which can be less than asked for, 0 at the end of the file, or -1 on error.</p>"
+            },
+            {
+              "name": "size",
+              "declaration": "int64_t(*<b>size</b>)(void *data, void *file)",
+              "brief": "Returns the size of the file in bytes, or -1 on error."
+            },
+            {
+              "name": "close",
+              "declaration": "void(*<b>close</b>)(void *data, void *file)",
+              "brief": "Closes a file."
+            },
+            {
+              "name": "release",
+              "declaration": "void(*<b>release</b>)(void *data)",
+              "brief": "Called once when nothing uses the source anymore, or NULL.",
+              "description": "<p>This can be on the thread which frees the source, loads or frees the synth, or on a background thread of the synth. No other function is called after it.</p>"
             }
           ]
         }
@@ -64,1543 +86,1592 @@
       "members": [
         {
           "name": "sfizz_synth_t",
-          "type": "struct <a href='#sfizz_synth_t'>sfizz_synth_t</a>",
+          "declaration": "struct <a href=\"#sfizz_synth_t\">sfizz_synth_t</a> <b>sfizz_synth_t</b>",
           "brief": "Synth handle.",
           "since": "0.2.0"
         },
         {
+          "name": "sfizz_file_source_t",
+          "declaration": "struct <a href=\"#sfizz_file_source_t\">sfizz_file_source_t</a> <b>sfizz_file_source_t</b>",
+          "brief": "Files that the host gives to the synth, where the synth cannot open them by path.",
+          "since": "2.0.0"
+        },
+        {
           "name": "sfizz_client_t",
-          "type": "struct <a href='#sfizz_client_t'>sfizz_client_t</a>",
+          "declaration": "struct <a href=\"#sfizz_client_t\">sfizz_client_t</a> <b>sfizz_client_t</b>",
           "brief": "Client for communicating with the synth engine in either direction.",
           "since": "1.0.0"
         }
       ]
     },
     {
-      "kind": "func",
+      "kind": "function",
       "members": [
         {
           "name": "sfizz_create_synth",
-          "type": "SFIZZ_EXPORTED_API <a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
+          "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
           "brief": "Creates a sfizz synth.",
-          "description": "This object has to be freed by the caller using <a href='#sfizz_free'>sfizz_free()</a>. The synth by default is set at 48 kHz and a maximum block size of 1024. You should change these values if they are not correct for your application.",
-          "since": "0.2.0"
+          "description": "<p>This object has to be freed by the caller using <a href=\"#sfizz_free\">sfizz_free()</a>. The synth by default is set at 48 kHz and a maximum block size of 1024. You should change these values if they are not correct for your application.</p>",
+          "since": "0.2.0",
+          "params": []
         },
         {
           "name": "sfizz_free",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Frees an existing sfizz synth.",
           "since": "0.2.0",
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth to destroy."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_add_ref",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Adds a reference to an existing sfizz synth.",
-          "since": "1.0.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth to reference."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth to destroy.</p>"
             }
           ]
         },
         {
           "name": "sfizz_load_file",
-          "type": "SFIZZ_EXPORTED_API bool",
+          "type": "bool",
           "brief": "Loads an SFZ file.",
-          "description": "The file path can be absolute or relative. All file operations for this SFZ file will be relative to the parent directory of the SFZ file.",
-          "return": "<b style='color:blue'>true</b> when file loading went OK, <b style='color:blue'>false</b> if some error occured while loading.",
+          "description": "<p>The file path can be absolute or relative. All file operations for this SFZ file will be relative to the parent directory of the SFZ file.</p><p>The notes that play keep playing on the previous instrument until they end, and its effects ring out; new notes play on the new instrument. Up to 4 previous instruments play out at once by default (OSC /retiring/instruments); past that, the switch stops the oldest one.</p><p>The load runs while the audio thread plays: the synth switches to the new instrument at the next <b>RT</b> call, and the getters show it at once. The MIDI state the instrument sets (set_ccN) and its hints take effect at the switch.</p><p>Loading the path of the previous load again keeps the CCs that the host sent, the keyswitch that the player chose if the file still has it, and the round robin positions. Replacing it by another path sets all the CCs to the defaults of the new file, so send the ones to restore after the load, and starts from its sw_default.</p>",
           "since": "0.2.0",
+          "return": "<b>true</b> when file loading went OK, <b>false</b> if some error occured while loading.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "path",
               "type": "const char *",
-              "description": "A null-terminated string representing a path to an SFZ file."
+              "description": "<p>A null-terminated string representing a path to an SFZ file.</p>"
             }
           ]
         },
         {
           "name": "sfizz_load_string",
-          "type": "SFIZZ_EXPORTED_API bool",
+          "type": "bool",
           "brief": "Loads an SFZ file from textual data.",
-          "description": "This accepts a virtual path name for the imaginary sfz file, which is not required to exist on disk. The purpose of the virtual path is to locate samples with relative paths.",
-          "return": "<b style='color:blue'>true</b> when file loading went OK, <b style='color:blue'>false</b> if some error occured while loading.",
+          "description": "<p>This accepts a virtual path name for the imaginary sfz file, which is not required to exist on disk. The purpose of the virtual path is to locate samples with relative paths. It switches instruments as <a href=\"#sfizz_load_file\">sfizz_load_file()</a> does.</p>",
           "since": "0.4.0",
+          "return": "<b>true</b> when file loading went OK, <b>false</b> if some error occured while loading.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "path",
               "type": "const char *",
-              "description": "The virtual path of the SFZ file."
+              "description": "<p>The virtual path of the SFZ file.</p>"
             },
             {
               "name": "text",
               "type": "const char *",
-              "description": "The contents of the virtual SFZ file."
+              "description": "<p>The contents of the virtual SFZ file.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_create_file_source",
+          "type": "<a href=\"#sfizz_file_source_t\">sfizz_file_source_t</a> *",
+          "brief": "Creates a source which reads the files through functions of the host.",
+          "since": "2.0.0",
+          "return": "The source, to free with <a href=\"#sfizz_free_file_source\">sfizz_free_file_source()</a>, or NULL if a required function is missing. In that case release is not called.",
+          "params": [
+            {
+              "name": "callbacks",
+              "type": "const <a href=\"#sfizz_file_callbacks_t\">sfizz_file_callbacks_t</a> *",
+              "description": "<p>The functions, which are copied.</p>"
+            },
+            {
+              "name": "data",
+              "type": "void *",
+              "description": "<p>The opaque data pointer which is passed to the functions.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_create_memory_file_source",
+          "type": "<a href=\"#sfizz_file_source_t\">sfizz_file_source_t</a> *",
+          "brief": "Creates a source which reads files from memory.",
+          "description": "<p>The files are found with another casing if the exact path does not exist, as they are in the file system.</p>",
+          "since": "2.0.0",
+          "return": "The source, to free with <a href=\"#sfizz_free_file_source\">sfizz_free_file_source()</a>.",
+          "params": []
+        },
+        {
+          "name": "sfizz_add_memory_file",
+          "type": "bool",
+          "brief": "Adds a file to a source in memory, or replaces the one with the same path.",
+          "description": "<p>Load the instrument again after replacing one of its files: until then, its samples can stream from the new file.</p><p>This can be called from any thread, including while an instrument plays from the source.</p>",
+          "since": "2.0.0",
+          "return": "<b>false</b> if the source is not one in memory, or an argument is invalid.",
+          "params": [
+            {
+              "name": "source",
+              "type": "<a href=\"#sfizz_file_source_t\">sfizz_file_source_t</a> *",
+              "description": "<p>A source from <a href=\"#sfizz_create_memory_file_source\">sfizz_create_memory_file_source()</a>.</p>"
+            },
+            {
+              "name": "path",
+              "type": "const char *",
+              "description": "<p>The path of the file, in UTF-8.</p>"
+            },
+            {
+              "name": "data",
+              "type": "const void *",
+              "description": "<p>The content of the file, which is copied.</p>"
+            },
+            {
+              "name": "size",
+              "type": "size_t",
+              "description": "<p>The size of the content in bytes.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_remove_memory_file",
+          "type": "bool",
+          "brief": "Removes a file from a source in memory.",
+          "description": "<p>The samples that stream from it then only play what is already loaded. \nThis can be called from any thread, including while an instrument plays from the source.</p>",
+          "since": "2.0.0",
+          "return": "<b>false</b> if there is no such file, or the source is not one in memory.",
+          "params": [
+            {
+              "name": "source",
+              "type": "<a href=\"#sfizz_file_source_t\">sfizz_file_source_t</a> *",
+              "description": "<p>A source from <a href=\"#sfizz_create_memory_file_source\">sfizz_create_memory_file_source()</a>.</p>"
+            },
+            {
+              "name": "path",
+              "type": "const char *",
+              "description": "<p>The path of the file, as it was added.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_free_file_source",
+          "type": "void",
+          "brief": "Frees the handle of a source.",
+          "description": "<p>This can be done right after a load. The synth keeps what it needs of the source as long as it uses it.</p>",
+          "since": "2.0.0",
+          "params": [
+            {
+              "name": "source",
+              "type": "<a href=\"#sfizz_file_source_t\">sfizz_file_source_t</a> *",
+              "description": "<p>The source, which can be NULL.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_load_file_from_source",
+          "type": "bool",
+          "brief": "Loads an SFZ file from the files of the host.",
+          "description": "<p>This is similar to <a href=\"#sfizz_load_file\">sfizz_load_file()</a>, but the SFZ file, the files that it includes and its samples all come from the source. Two loads from the same source share the samples that they have in common. <a href=\"#sfizz_should_reload_file\">sfizz_should_reload_file()</a> does not see the changes of these files.</p>",
+          "since": "2.0.0",
+          "return": "<b>true</b> when file loading went OK, <b>false</b> if some error occured while loading.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
+          "params": [
+            {
+              "name": "synth",
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
+            },
+            {
+              "name": "path",
+              "type": "const char *",
+              "description": "<p>The path of the SFZ file in the source.</p>"
+            },
+            {
+              "name": "source",
+              "type": "<a href=\"#sfizz_file_source_t\">sfizz_file_source_t</a> *",
+              "description": "<p>Where to read the files from.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_load_string_from_source",
+          "type": "bool",
+          "brief": "Loads an SFZ file from textual data, whose included files and samples come from the files of the host.",
+          "since": "2.0.0",
+          "return": "<b>true</b> when file loading went OK, <b>false</b> if some error occured while loading.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
+          "params": [
+            {
+              "name": "synth",
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
+            },
+            {
+              "name": "path",
+              "type": "const char *",
+              "description": "<p>The virtual path of the SFZ file in the source, where it is not required to exist.</p>"
+            },
+            {
+              "name": "text",
+              "type": "const char *",
+              "description": "<p>The contents of the virtual SFZ file.</p>"
+            },
+            {
+              "name": "source",
+              "type": "<a href=\"#sfizz_file_source_t\">sfizz_file_source_t</a> *",
+              "description": "<p>Where to read the other files from.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_save_file",
+          "type": "bool",
+          "brief": "Saves the loaded instrument to an SFZ file.",
+          "description": "<p>The file is written from the regions as they are now, including the changes made after loading. It is a single file without #define or #include, and opcodes left at their default value are not written. Sample and image paths are written relative to the saved file. Loading the saved file gives back the same instrument.</p>",
+          "since": "2.0.0",
+          "return": "<b>true</b> when the file was written, <b>false</b> if it could not be written.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li><li><b>OFF:</b> the function cannot be invoked while a thread is calling <b>RT</b> functions</li></ul>"
+            }
+          ],
+          "params": [
+            {
+              "name": "synth",
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
+            },
+            {
+              "name": "path",
+              "type": "const char *",
+              "description": "<p>A null-terminated string representing the path of the file to write.</p>"
+            },
+            {
+              "name": "mode",
+              "type": "<a href=\"#sfizz_export_mode_t\">sfizz_export_mode_t</a>",
+              "description": "<p>How the &lt;global&gt;, &lt;master&gt; and &lt;group&gt; headers are laid out. SFIZZ_EXPORT_GROUPS_ONLY is a good default.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_export_string",
+          "type": "const char *",
+          "brief": "Writes the loaded instrument as SFZ text, like <a href=\"#sfizz_save_file\">sfizz_save_file()</a>, for callers that store the text themselves.",
+          "since": "2.0.0",
+          "return": "The text, or NULL if an argument is invalid. It belongs to the synth, and is valid until the next call to this function.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li><li><b>OFF:</b> the function cannot be invoked while a thread is calling <b>RT</b> functions</li></ul>"
+            }
+          ],
+          "params": [
+            {
+              "name": "synth",
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
+            },
+            {
+              "name": "path",
+              "type": "const char *",
+              "description": "<p>A null-terminated string representing the path the text will be saved to, which does not need to exist. Sample and image paths are written relative to its directory, as <a href=\"#sfizz_load_string\">sfizz_load_string()</a> reads them.</p>"
+            },
+            {
+              "name": "mode",
+              "type": "<a href=\"#sfizz_export_mode_t\">sfizz_export_mode_t</a>",
+              "description": "<p>How the &lt;global&gt;, &lt;master&gt; and &lt;group&gt; headers are laid out. SFIZZ_EXPORT_GROUPS_ONLY is a good default.</p>"
             }
           ]
         },
         {
           "name": "sfizz_load_scala_file",
-          "type": "SFIZZ_EXPORTED_API bool",
+          "type": "bool",
           "brief": "Sets the tuning from a Scala file loaded from the file system.",
-          "return": "<b style='color:blue'>true</b> when tuning scale loaded OK, <b style='color:blue'>false</b> if some error occurred.",
+          "description": "<p>It can run while the audio thread renders. The new notes use the tuning from the next <b>RT</b> call, and the notes that play keep their pitch.</p>",
           "since": "0.4.0",
+          "return": "<b>true</b> when tuning scale loaded OK, <b>false</b> if some error occurred.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "path",
               "type": "const char *",
-              "description": "The path to the file in Scala format."
+              "description": "<p>The path to the file in Scala format.</p>"
             }
           ]
         },
         {
           "name": "sfizz_load_scala_string",
-          "type": "SFIZZ_EXPORTED_API bool",
+          "type": "bool",
           "brief": "Sets the tuning from a Scala file loaded from memory.",
-          "return": "<b style='color:blue'>true</b> when tuning scale loaded OK, <b style='color:blue'>false</b> if some error occurred.",
+          "description": "<p>It can run while the audio thread renders. The new notes use the tuning from the next <b>RT</b> call, and the notes that play keep their pitch.</p>",
           "since": "0.4.0",
+          "return": "<b>true</b> when tuning scale loaded OK, <b>false</b> if some error occurred.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "text",
               "type": "const char *",
-              "description": "The contents of the file in Scala format."
+              "description": "<p>The contents of the file in Scala format.</p>"
             }
           ]
         },
         {
-          "name": "sfizz_set_scala_root_key",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Sets the scala root key.",
-          "since": "0.4.0",
+          "name": "sfizz_load_kbm_file",
+          "type": "bool",
+          "brief": "Sets the keyboard mapping from a KBM file loaded from the file system.",
+          "description": "<p>It can run while the audio thread renders. The new notes use the tuning from the next <b>RT</b> call, and the notes that play keep their pitch.</p>",
+          "return": "<b>true</b> when keyboard mapping loaded OK, <b>false</b> if some error occurred.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
-              "name": "root_key",
-              "type": "int",
-              "description": "The MIDI number of the Scala root key (default 60 for C4)."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_scala_root_key",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Gets the scala root key.",
-          "return": "The MIDI number of the Scala root key (default 60 for C4).",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_set_tuning_frequency",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Sets the reference tuning frequency.",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "frequency",
-              "type": "float",
-              "description": "The frequency which indicates where standard tuning A4 is (default 440 Hz)."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_tuning_frequency",
-          "type": "SFIZZ_EXPORTED_API float",
-          "brief": "Gets the reference tuning frequency.",
-          "return": "The frequency which indicates where standard tuning A4 is (default 440 Hz).",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_load_stretch_tuning_by_ratio",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Configure stretch tuning using a predefined parametric Railsback curve.",
-          "description": "A ratio 1/2 is supposed to match the average piano; 0 disables (the default).",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "ratio",
-              "type": "float",
-              "description": "The parameter in domain 0-1."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_num_regions",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Return the number of regions in the currently loaded SFZ file.",
-          "since": "0.2.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_num_groups",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Return the number of groups in the currently loaded SFZ file.",
-          "since": "0.2.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_num_masters",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Return the number of masters in the currently loaded SFZ file.",
-          "since": "0.2.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_num_curves",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Return the number of curves in the currently loaded SFZ file.",
-          "since": "0.2.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_export_midnam",
-          "type": "SFIZZ_EXPORTED_API char *",
-          "brief": "Export a MIDI Name document describing the currently loaded SFZ file.",
-          "return": "A newly allocated XML string, which must be freed after use using <a href='#sfizz_free_memory'>sfizz_free_memory()</a>.",
-          "since": "0.3.1",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "model",
+              "name": "path",
               "type": "const char *",
-              "description": "The model name used if a non-empty string, otherwise generated."
+              "description": "<p>The path to the file in KBM format.</p>"
             }
           ]
         },
         {
-          "name": "sfizz_get_num_preloaded_samples",
-          "type": "SFIZZ_EXPORTED_API size_t",
-          "brief": "Return the number of preloaded samples for the current SFZ file.",
-          "since": "0.2.0",
+          "name": "sfizz_load_kbm_string",
+          "type": "bool",
+          "brief": "Sets the keyboard mapping from a KBM file loaded from memory.",
+          "description": "<p>It can run while the audio thread renders. The new notes use the tuning from the next <b>RT</b> call, and the notes that play keep their pitch.</p>",
+          "return": "<b>true</b> when keyboard mapping loaded OK, <b>false</b> if some error occurred.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
+            },
+            {
+              "name": "text",
+              "type": "const char *",
+              "description": "<p>The contents of the file in KBM format.</p>"
             }
           ]
         },
         {
           "name": "sfizz_get_num_active_voices",
-          "type": "SFIZZ_EXPORTED_API int",
+          "type": "int",
           "brief": "Return the number of active voices.",
-          "description": "Note that this function is a basic indicator and does not aim to be perfect. In particular, it runs on the calling thread so voices may well start or stop while the function is checking which voice is active.",
+          "description": "<p>Note that this function is a basic indicator and does not aim to be perfect. In particular, it runs on the calling thread so voices may well start or stop while the function is checking which voice is active. The count includes the voices of the previous instruments that still play out after a load, so it can exceed the number given to <a href=\"#sfizz_set_num_voices\">sfizz_set_num_voices()</a>.</p>",
           "since": "0.2.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread, or while no thread calls <b>RT</b> functions, since the audio thread switches and frees instruments</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             }
           ]
         },
         {
           "name": "sfizz_set_samples_per_block",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Set the expected number of samples per block.",
-          "description": "If unsure, give an upper bound since right now ugly things may happen if you go over this number.",
+          "description": "<p>If unsure, give an upper bound since right now ugly things may happen if you go over this number.</p><p>Another thread can load a file, or change the number of voices or the preload size, at the same time: this does not wait for it.</p>",
           "since": "0.2.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li><li><b>OFF:</b> the function cannot be invoked while a thread is calling <b>RT</b> functions</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "samples_per_block",
               "type": "int",
-              "description": "The number of samples per block."
+              "description": "<p>The number of samples per block.</p>"
             }
           ]
         },
         {
           "name": "sfizz_set_sample_rate",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Set the sample rate for the synth.",
-          "description": "This is the output sample rate. This setting does not affect the internal processing.",
+          "description": "<p>This is the output sample rate. This setting does not affect the internal processing.</p><p>Another thread can load a file, or change the number of voices or the preload size, at the same time: this does not wait for it.</p>",
           "since": "0.2.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li><li><b>OFF:</b> the function cannot be invoked while a thread is calling <b>RT</b> functions</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth"
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth</p>"
             },
             {
               "name": "sample_rate",
               "type": "float",
-              "description": "The sample rate."
+              "description": "<p>The sample rate.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_note_on",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a note on event to the synth.",
-          "description": "This command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
           "since": "0.2.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay of the event in the block, in samples."
+              "description": "<p>The delay of the event in the block, in samples.</p>"
             },
             {
               "name": "note_number",
               "type": "int",
-              "description": "The MIDI note number, in domain 0 to 127."
+              "description": "<p>The MIDI note number, in domain 0 to 127.</p>"
             },
             {
               "name": "velocity",
               "type": "int",
-              "description": "The MIDI velocity, in domain 0 to 127."
+              "description": "<p>The MIDI velocity, in domain 0 to 127.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_hd_note_on",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a high-precision on event to the synth.",
-          "description": "This command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
           "since": "1.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay of the event in the block, in samples."
+              "description": "<p>The delay of the event in the block, in samples.</p>"
             },
             {
               "name": "note_number",
               "type": "int",
-              "description": "The MIDI note number, in domain 0 to 127."
+              "description": "<p>The MIDI note number, in domain 0 to 127.</p>"
             },
             {
               "name": "velocity",
               "type": "float",
-              "description": "The normalized MIDI velocity, in domain 0 to 1."
+              "description": "<p>The normalized MIDI velocity, in domain 0 to 1.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_note_off",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a note off event to the synth.",
-          "description": "This command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
+          "description": "<p>As per the SFZ spec the velocity of note-off events is usually replaced by the note-on velocity.</p>",
           "since": "0.2.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay of the event in the block, in samples."
+              "description": "<p>The delay of the event in the block, in samples.</p>"
             },
             {
               "name": "note_number",
               "type": "int",
-              "description": "The MIDI note number, in domain 0 to 127."
+              "description": "<p>The MIDI note number, in domain 0 to 127.</p>"
             },
             {
               "name": "velocity",
               "type": "int",
-              "description": "The MIDI velocity, in domain 0 to 127."
+              "description": "<p>The MIDI velocity, in domain 0 to 127.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_hd_note_off",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a high-precision note off event to the synth.",
-          "description": "This command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
+          "description": "<p>As per the SFZ spec the velocity of note-off events is usually replaced by the note-on velocity.</p>",
           "since": "1.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay of the event in the block, in samples."
+              "description": "<p>The delay of the event in the block, in samples.</p>"
             },
             {
               "name": "note_number",
               "type": "int",
-              "description": "The MIDI note number, in domain 0 to 127."
+              "description": "<p>The MIDI note number, in domain 0 to 127.</p>"
             },
             {
               "name": "velocity",
               "type": "float",
-              "description": "The normalized MIDI velocity, in domain 0 to 1."
+              "description": "<p>The normalized MIDI velocity, in domain 0 to 1.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_cc",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a CC event to the synth.",
-          "description": "This command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
           "since": "0.2.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay of the event in the block, in samples."
+              "description": "<p>The delay of the event in the block, in samples.</p>"
             },
             {
               "name": "cc_number",
               "type": "int",
-              "description": "The MIDI CC number, in domain 0 to 127."
+              "description": "<p>The MIDI CC number, in domain 0 to 127.</p>"
             },
             {
               "name": "cc_value",
               "type": "int",
-              "description": "The MIDI CC value, in domain 0 to 127."
+              "description": "<p>The MIDI CC value, in domain 0 to 127.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_hdcc",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a high precision CC event to the synth.",
-          "description": "This command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
           "since": "0.4.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay of the event in the block, in samples."
+              "description": "<p>The delay of the event in the block, in samples.</p>"
             },
             {
               "name": "cc_number",
               "type": "int",
-              "description": "The MIDI CC number, in domain 0 to 127."
+              "description": "<p>The MIDI CC number, in domain 0 to 127.</p>"
             },
             {
               "name": "norm_value",
               "type": "float",
-              "description": "The normalized CC value, in domain 0 to 1."
+              "description": "<p>The normalized CC value, in domain 0 to 1.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_send_program_change",
+          "type": "void",
+          "brief": "Send a program change event to the synth.",
+          "since": "1.2.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
+          "params": [
+            {
+              "name": "synth",
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
+            },
+            {
+              "name": "delay",
+              "type": "int",
+              "description": "<p>The delay of the event in the block, in samples.</p>"
+            },
+            {
+              "name": "program",
+              "type": "int",
+              "description": "<p>The program number, in domain 0 to 127.</p>"
             }
           ]
         },
         {
           "name": "sfizz_automate_hdcc",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a high precision CC automation to the synth.",
-          "description": "This updates the CC value known to the synth, but without performing additional MIDI-specific interpretations. (eg. the CC 120 and up)",
+          "description": "<p>This updates the CC value known to the synth, but without performing additional MIDI-specific interpretations. (eg. the CC 120 and up)</p>",
           "since": "1.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay of the event in the block, in samples."
+              "description": "<p>The delay of the event in the block, in samples.</p>"
             },
             {
               "name": "cc_number",
               "type": "int",
-              "description": "The MIDI CC number, in domain 0 to 127."
+              "description": "<p>The MIDI CC number, in domain 0 to 127.</p>"
             },
             {
               "name": "norm_value",
               "type": "float",
-              "description": "The normalized CC value, in domain 0 to 1."
+              "description": "<p>The normalized CC value, in domain 0 to 1.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_pitch_wheel",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a pitch wheel event.",
-          "description": "This command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
           "since": "0.2.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay."
+              "description": "<p>The delay.</p>"
             },
             {
               "name": "pitch",
               "type": "int",
-              "description": "The pitch."
+              "description": "<p>The pitch.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_hd_pitch_wheel",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a high-precision pitch wheel event.",
-          "description": "This command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
           "since": "1.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay."
+              "description": "<p>The delay.</p>"
             },
             {
               "name": "pitch",
               "type": "float",
-              "description": "The normalized pitch, in domain -1 to 1."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_send_aftertouch",
-          "type": "SFIZZ_EXPORTED_API SFIZZ_DEPRECATED_API void",
-          "brief": "Send an aftertouch event.",
-          "description": "This command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
-          "since": "0.2.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "delay",
-              "type": "int",
-              "description": "The delay at which the event occurs; this should be lower than the size of the block in the next call to <a href='#sfizz_render_block'>sfizz_render_block()</a>."
-            },
-            {
-              "name": "aftertouch",
-              "type": "int",
-              "description": "The aftertouch value, in domain 0 to 127."
+              "description": "<p>The normalized pitch, in domain -1 to 1.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_channel_aftertouch",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a channel aftertouch (channel pressure) event.",
-          "description": "This command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
           "since": "1.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay at which the event occurs; this should be lower than the size of the block in the next call to <a href='#sfizz_render_block'>sfizz_render_block()</a>."
+              "description": "<p>The delay at which the event occurs; this should be lower than the size of the block in the next call to <a href=\"#sfizz_render_block\">sfizz_render_block()</a>.</p>"
             },
             {
               "name": "aftertouch",
               "type": "int",
-              "description": "The aftertouch value, in domain 0 to 127."
+              "description": "<p>The aftertouch value, in domain 0 to 127.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_hd_channel_aftertouch",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a high-precision aftertouch event.",
-          "description": "This command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
           "since": "1.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay at which the event occurs; this should be lower than the size of the block in the next call to <a href='#sfizz_render_block'>sfizz_render_block()</a>."
+              "description": "<p>The delay at which the event occurs; this should be lower than the size of the block in the next call to <a href=\"#sfizz_render_block\">sfizz_render_block()</a>.</p>"
             },
             {
               "name": "aftertouch",
               "type": "float",
-              "description": "The normalized aftertouch value, in domain 0 to 1."
+              "description": "<p>The normalized aftertouch value, in domain 0 to 1.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_poly_aftertouch",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a polyphonic aftertouch event.",
-          "description": "This feature is experimental and needs more testing in the internal engine. \nThis command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
+          "description": "<p>This feature is experimental and needs more testing in the internal engine.</p>",
           "since": "1.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay at which the event occurs; this should be lower than the size of the block in the next call to <a href='#sfizz_render_block'>sfizz_render_block()</a>."
+              "description": "<p>The delay at which the event occurs; this should be lower than the size of the block in the next call to <a href=\"#sfizz_render_block\">sfizz_render_block()</a>.</p>"
             },
             {
               "name": "note_number",
               "type": "int",
-              "description": "The note number, in domain 0 to 127."
+              "description": "<p>The note number, in domain 0 to 127.</p>"
             },
             {
               "name": "aftertouch",
               "type": "int",
-              "description": "The aftertouch value, in domain 0 to 127."
+              "description": "<p>The aftertouch value, in domain 0 to 127.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_hd_poly_aftertouch",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a high-precision polyphonic aftertouch event.",
-          "description": "This feature is experimental and needs more testing in the internal engine. \nThis command should be delay-ordered with all other midi-type events (notes, CCs, aftertouch and pitch-wheel), otherwise the behavior of the synth is undefined.",
+          "description": "<p>This feature is experimental and needs more testing in the internal engine.</p>",
           "since": "1.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay at which the event occurs; this should be lower than the size of the block in the next call to <a href='#sfizz_render_block'>sfizz_render_block()</a>."
+              "description": "<p>The delay at which the event occurs; this should be lower than the size of the block in the next call to <a href=\"#sfizz_render_block\">sfizz_render_block()</a>.</p>"
             },
             {
               "name": "note_number",
               "type": "int",
-              "description": "The note number, in domain 0 to 127."
+              "description": "<p>The note number, in domain 0 to 127.</p>"
             },
             {
               "name": "aftertouch",
               "type": "float",
-              "description": "The normalized aftertouch value, in domain 0 to 1."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_send_tempo",
-          "type": "SFIZZ_EXPORTED_API SFIZZ_DEPRECATED_API void",
-          "brief": "Send a tempo event.",
-          "description": "This command should be delay-ordered with all other time/signature commands, namely <a href='#sfizz_send_tempo'>sfizz_send_tempo()</a>, <a href='#sfizz_send_time_signature'>sfizz_send_time_signature()</a>, <a href='#sfizz_send_time_position'>sfizz_send_time_position()</a>, and <a href='#sfizz_send_playback_state'>sfizz_send_playback_state()</a>, otherwise the behavior of the synth is undefined.",
-          "since": "0.2.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "delay",
-              "type": "int",
-              "description": "The delay."
-            },
-            {
-              "name": "seconds_per_beat",
-              "type": "float",
-              "description": "The seconds per beat."
+              "description": "<p>The normalized aftertouch value, in domain 0 to 1.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_bpm_tempo",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a tempo event.",
-          "description": "This command should be delay-ordered with all other time/signature commands, namely <a href='#sfizz_send_tempo'>sfizz_send_tempo()</a>, <a href='#sfizz_send_time_signature'>sfizz_send_time_signature()</a>, <a href='#sfizz_send_time_position'>sfizz_send_time_position()</a>, and <a href='#sfizz_send_playback_state'>sfizz_send_playback_state()</a>, otherwise the behavior of the synth is undefined.",
           "since": "1.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay."
+              "description": "<p>The delay.</p>"
             },
             {
               "name": "beats_per_minute",
               "type": "float",
-              "description": "The new tempo, in beats per minute."
+              "description": "<p>The new tempo, in beats per minute.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_time_signature",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send the time signature.",
-          "description": "This command should be delay-ordered with all other time/signature commands, namely <a href='#sfizz_send_tempo'>sfizz_send_tempo()</a>, <a href='#sfizz_send_time_signature'>sfizz_send_time_signature()</a>, <a href='#sfizz_send_time_position'>sfizz_send_time_position()</a>, and <a href='#sfizz_send_playback_state'>sfizz_send_playback_state()</a>, otherwise the behavior of the synth is undefined.",
           "since": "0.5.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay."
+              "description": "<p>The delay.</p>"
             },
             {
               "name": "beats_per_bar",
               "type": "int",
-              "description": "The number of beats per bar, or time signature numerator."
+              "description": "<p>The number of beats per bar, or time signature numerator.</p>"
             },
             {
               "name": "beat_unit",
               "type": "int",
-              "description": "The note corresponding to one beat, or time signature denominator."
+              "description": "<p>The note corresponding to one beat, or time signature denominator.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_time_position",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send the time position.",
-          "description": "This command should be delay-ordered with all other time/signature commands, namely <a href='#sfizz_send_tempo'>sfizz_send_tempo()</a>, <a href='#sfizz_send_time_signature'>sfizz_send_time_signature()</a>, <a href='#sfizz_send_time_position'>sfizz_send_time_position()</a>, and <a href='#sfizz_send_playback_state'>sfizz_send_playback_state()</a>, otherwise the behavior of the synth is undefined.",
           "since": "0.5.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay."
+              "description": "<p>The delay.</p>"
             },
             {
               "name": "bar",
               "type": "int",
-              "description": "The current bar."
+              "description": "<p>The current bar.</p>"
             },
             {
               "name": "bar_beat",
               "type": "double",
-              "description": "The fractional position of the current beat within the bar."
+              "description": "<p>The fractional position of the current beat within the bar.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_playback_state",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send the playback state.",
-          "description": "This command should be delay-ordered with all other time/signature commands, namely <a href='#sfizz_send_tempo'>sfizz_send_tempo()</a>, <a href='#sfizz_send_time_signature'>sfizz_send_time_signature()</a>, <a href='#sfizz_send_time_position'>sfizz_send_time_position()</a>, and <a href='#sfizz_send_playback_state'>sfizz_send_playback_state()</a>, otherwise the behavior of the synth is undefined.",
           "since": "0.5.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay."
+              "description": "<p>The delay.</p>"
             },
             {
               "name": "playback_state",
               "type": "int",
-              "description": "The playback state, 1 if playing, 0 if stopped."
+              "description": "<p>The playback state, 1 if playing, 0 if stopped.</p>"
             }
           ]
         },
         {
           "name": "sfizz_render_block",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Render a block audio data into a stereo channel.",
-          "description": "No other channel configuration is supported. The synth will gracefully ignore your request if you provide a value. You should pass all the relevant events for the block (midi notes, CCs, ...) before rendering each block. The synth will memorize the inputs and render sample accurates envelopes depending on the input events passed to it.",
+          "description": "<p>No other channel configuration is supported. The synth will gracefully ignore your request if you provide a value. You should pass all the relevant events for the block (midi notes, CCs, ...) before rendering each block. The synth will memorize the inputs and render sample accurates envelopes depending on the input events passed to it.</p>",
           "since": "0.2.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "channels",
               "type": "float **",
-              "description": "Pointers to the left and right channel of the output."
+              "description": "<p>Pointers to the left and right channel of the output.</p>"
             },
             {
               "name": "num_channels",
               "type": "int",
-              "description": "Should be equal to 2 for the time being."
+              "description": "<p>Number of output channels; should be a multiple of 2 as sfizz only handles stereo outputs.</p>"
             },
             {
               "name": "num_frames",
               "type": "int",
-              "description": "Number of frames to fill. This should be less than or equal to the expected samples_per_block."
+              "description": "<p>Number of frames to fill. This should be less than or equal to the expected samples_per_block.</p>"
             }
           ]
         },
         {
-          "name": "sfizz_get_preload_size",
-          "type": "SFIZZ_EXPORTED_API unsigned int",
-          "brief": "Get the size of the preloaded data.",
-          "description": "This returns the number of floats used in the preloading buffers.",
-          "since": "0.2.0",
-          "params": [
+          "name": "sfizz_set_option",
+          "type": "bool",
+          "brief": "Set an engine option.",
+          "description": "<p>The audio thread applies the value at its next call. A value out of the range of the option moves to its closest bound. The options keep their values when another file is loaded. Build <code>value</code> with sfizz_value_float(), sfizz_value_int() or sfizz_value_bool() to match the type of the option. The same paths and types work with <a href=\"#sfizz_send_message\">sfizz_send_message()</a> on the audio thread.</p><table class=\"table table-sm\"><tr><th>Path</th><th>Type</th><th>Range</th><th>Default</th><th>Meaning</th></tr>\n<tr><td><code>/volume</code></td><td><code>f</code></td><td>-144 to 48</td><td>0</td><td>Volume of the synth, in dB</td></tr>\n<tr><td><code>/tuning_frequency</code></td><td><code>f</code></td><td>1 to 20000</td><td>440</td><td>Frequency of A4, in Hz; replaces the loaded keyboard mapping</td></tr>\n<tr><td><code>/scala_root_key</code></td><td><code>i</code></td><td>0 to 127</td><td>60</td><td>MIDI key of the first note of the scale; replaces the loaded keyboard mapping</td></tr>\n<tr><td><code>/stretch_tuning</code></td><td><code>f</code></td><td>0 to 1</td><td>0</td><td>Amount of stretch tuning, along a Railsback curve</td></tr>\n<tr><td><code>/sample_quality</code></td><td><code>i</code></td><td>0 to 10</td><td>2</td><td>Resampling quality</td></tr>\n<tr><td><code>/freewheeling_sample_quality</code></td><td><code>i</code></td><td>0 to 10</td><td>10</td><td>Resampling quality when freewheeling</td></tr>\n<tr><td><code>/oscillator_quality</code></td><td><code>i</code></td><td>0 to 3</td><td>1</td><td>Oscillator quality</td></tr>\n<tr><td><code>/freewheeling_oscillator_quality</code></td><td><code>i</code></td><td>0 to 3</td><td>3</td><td>Oscillator quality when freewheeling</td></tr>\n<tr><td><code>/sustain_cancels_release</code></td><td><code>T</code>, <code>F</code></td><td>false or true</td><td>false</td><td>Whether pressing the sustain pedal holds again the notes in their release; a file can replace it with <code>hint_sustain_cancels_release</code></td></tr>\n<tr><td><code>/note_off_releases_oldest</code></td><td><code>T</code>, <code>F</code></td><td>false or true</td><td>false</td><td>Whether a note-off releases only the oldest held note of its key, when the key was struck again before it, instead of all of them. The note-off of a note which already ended, by itself or stolen, releases the next one. A file can replace the option with <code>hint_note_off_releases_oldest</code></td></tr>\n<tr><td><code>/minimum_note_duration</code></td><td><code>f</code></td><td>0 to 10</td><td>0</td><td>A note released earlier than this, in seconds, is released when it has played this long</td></tr>\n<tr><td><code>/legacy_levels</code></td><td><code>T</code>, <code>F</code></td><td>false or true</td><td>false</td><td>Whether to use the levels of sfizz 1.2 and earlier; reload the file for the CC connections to change</td></tr>\n<tr><td><code>/retiring/instruments</code></td><td><code>i</code></td><td>0 to 8</td><td>4</td><td>How many replaced instruments can play out at once after a load; 0 stops the notes on a load</td></tr>\n<tr><td><code>/retiring/silence_level</code></td><td><code>f</code></td><td>-160 to 0</td><td>-90</td><td>Level, in dB, under which the effects of a replaced instrument count as silent</td></tr>\n<tr><td><code>/retiring/silence_time</code></td><td><code>f</code></td><td>0 to 60</td><td>1</td><td>How long they stay silent, in seconds, before the replaced instrument stops</td></tr>\n<tr><td><code>/retiring/max_tail</code></td><td><code>f</code></td><td>0 to 600</td><td>30</td><td>Longest time, in seconds, that the effects of a replaced instrument ring out</td></tr>\n<tr><td><code>/random_seed</code></td><td><code>i</code></td><td>0 to 2147483647</td><td>random</td><td>Seed of the random values and of the noise; each synth picks one, and setting it, even to the same value, restarts the sequence</td></tr></table><p>A new <code>/random_seed</code> is for what starts after it: the voices which already sound keep their random values, and their noises and sample-and-hold LFOs go on with their own sequences.</p>",
+          "since": "2.0.0",
+          "return": "<b>false</b> if this version has no such option, if the value has the wrong type, or if a float value is not a number. A host can use it to check for an option.",
+          "sections": [
             {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "title": "Thread-safety constraints",
+              "text": "<ul><li>Any thread can call this function</li></ul>"
             }
-          ]
-        },
-        {
-          "name": "sfizz_set_preload_size",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Set the size of the preloaded data in number of floats (not bytes).",
-          "description": "This will disable the callbacks for the duration of the load. This function takes a lock ; prefer calling it out of the RT thread. It can also take a long time to return. If the new preload size is the same as the current one, it will release the lock immediately and exit.",
-          "since": "0.2.0",
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
-              "name": "preload_size",
-              "type": "unsigned int",
-              "description": "The preload size."
+              "name": "path",
+              "type": "const char *",
+              "description": "<p>The path of the option.</p>"
+            },
+            {
+              "name": "value",
+              "type": "<a href=\"../sfizz_message.h/#sfizz_value_t\">sfizz_value_t</a>",
+              "description": "<p>The typed value, matching the option's type.</p>"
             }
           ]
         },
         {
-          "name": "sfizz_get_oversampling_factor",
-          "type": "SFIZZ_EXPORTED_API <a href='#sfizz_oversampling_factor_t'>sfizz_oversampling_factor_t</a>",
-          "brief": "Get the internal oversampling rate.",
-          "description": "As of 1.0, This is an inactive stub for future work on oversampling in the engine.",
-          "since": "0.2.0",
-          "params": [
+          "name": "sfizz_get_option",
+          "type": "bool",
+          "brief": "Get the value of an engine option.",
+          "description": "<p>This is the last value that the host set, or the default, even if the audio thread did not apply it yet, or if the file replaces it with a hint. Loading a keyboard mapping changes <code>/tuning_frequency</code> and <code>/scala_root_key</code>.</p><p>Besides the paths of <a href=\"#sfizz_set_option\">sfizz_set_option()</a>, this reads <code>/num_voices</code> (<code>i</code>) and <code>/preload_size</code> (<code>h</code>), which <a href=\"#sfizz_set_num_voices\">sfizz_set_num_voices()</a> and <a href=\"#sfizz_set_preload_size\">sfizz_set_preload_size()</a> set.</p>",
+          "since": "2.0.0",
+          "return": "<b>false</b> if this version has no such option.",
+          "sections": [
             {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "title": "Thread-safety constraints",
+              "text": "<ul><li>Any thread can call this function</li></ul>"
             }
-          ]
-        },
-        {
-          "name": "sfizz_set_oversampling_factor",
-          "type": "SFIZZ_EXPORTED_API bool",
-          "brief": "Set the internal oversampling rate.",
-          "description": "As of 1.0, This is an inactive stub for future work on oversampling in the engine.",
-          "return": "<b style='color:blue'>true</b> if the oversampling factor was correct, <b style='color:blue'>false</b> otherwise.",
-          "since": "0.2.0",
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
-              "name": "oversampling",
-              "type": "<a href='#sfizz_oversampling_factor_t'>sfizz_oversampling_factor_t</a>",
-              "description": "The oversampling factor."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_sample_quality",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Get the default resampling quality.",
-          "description": "This is the quality setting which the engine uses when the instrument does not use the opcode <code>sample_quality</code>. The engine uses distinct default quality settings for live mode and freewheeling mode, which both can be accessed by the means of this function.",
-          "return": "The sample quality for the given mode, in the range 0 to 10.",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "name": "path",
+              "type": "const char *",
+              "description": "<p>The path of the option.</p>"
             },
             {
-              "name": "mode",
-              "type": "<a href='#sfizz_process_mode_t'>sfizz_process_mode_t</a>",
-              "description": "The processing mode."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_set_sample_quality",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Set the default resampling quality.",
-          "description": "This is the quality setting which the engine uses when the instrument does not use the opcode <code>sample_quality</code>. The engine uses distinct default quality settings for live mode and freewheeling mode, which both can be accessed by the means of this function.",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "mode",
-              "type": "<a href='#sfizz_process_mode_t'>sfizz_process_mode_t</a>",
-              "description": "The processing mode."
-            },
-            {
-              "name": "quality",
-              "type": "int",
-              "description": "The desired sample quality, in the range 0 to 10."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_oscillator_quality",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Get the default oscillator quality.",
-          "description": "This is the quality setting which the engine uses when the instrument does not use the opcode <code>oscillator_quality</code>. The engine uses distinct default quality settings for live mode and freewheeling mode, which both can be accessed by the means of this function.",
-          "return": "The oscillator quality for the given mode, in the range 0 to 10.",
-          "since": "1.0.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "mode",
-              "type": "<a href='#sfizz_process_mode_t'>sfizz_process_mode_t</a>",
-              "description": "The processing mode."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_set_oscillator_quality",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Set the default oscillator quality.",
-          "description": "This is the quality setting which the engine uses when the instrument does not use the opcode <code>oscillator_quality</code>. The engine uses distinct default quality settings for live mode and freewheeling mode, which both can be accessed by the means of this function.",
-          "since": "1.0.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "mode",
-              "type": "<a href='#sfizz_process_mode_t'>sfizz_process_mode_t</a>",
-              "description": "The processing mode."
-            },
-            {
-              "name": "quality",
-              "type": "int",
-              "description": "The desired oscillator quality, in the range 0 to 10."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_set_volume",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Set the global instrument volume.",
-          "since": "0.2.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "volume",
-              "type": "float",
-              "description": "The new volume."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_volume",
-          "type": "SFIZZ_EXPORTED_API float",
-          "brief": "Return the global instrument volume.",
-          "since": "0.2.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "name": "value",
+              "type": "<a href=\"../sfizz_message.h/#sfizz_value_t\">sfizz_value_t</a> *",
+              "description": "<p>The typed value; unchanged if this version has no such option.</p>"
             }
           ]
         },
         {
           "name": "sfizz_set_num_voices",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Set the number of voices used by the synth.",
+          "description": "<p>The change applies at the next <b>RT</b> call, and the notes that play go on: with a lower number, they can exceed it until they end.</p>",
           "since": "0.2.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "num_voices",
               "type": "int",
-              "description": "The number of voices."
+              "description": "<p>The number of voices.</p>"
             }
           ]
         },
         {
-          "name": "sfizz_get_num_voices",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Return the number of voices.",
+          "name": "sfizz_set_preload_size",
+          "type": "void",
+          "brief": "Set the size of the preloaded data in number of floats (not bytes).",
+          "description": "<p>This reads the start of the samples again, and can take a long time to return, unless the new preload size is the same as the current one. The notes that play go on, and the notes started after the next <b>RT</b> call use the new data.</p>",
           "since": "0.2.0",
-          "params": [
+          "sections": [
             {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
             }
-          ]
-        },
-        {
-          "name": "sfizz_get_num_buffers",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Return the number of allocated buffers from the synth.",
-          "since": "0.2.0",
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_num_bytes",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Get the number of bytes allocated from the synth.",
-          "description": "Note that this value can be less than the actual memory usage since it only counts the buffer objects managed by sfizz.",
-          "since": "0.2.0",
-          "params": [
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
+            },
             {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "name": "preload_size",
+              "type": "unsigned int",
+              "description": "<p>The preload size.</p>"
             }
           ]
         },
         {
           "name": "sfizz_enable_freewheeling",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Enable freewheeling on the synth.",
           "since": "0.2.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             }
           ]
         },
         {
           "name": "sfizz_disable_freewheeling",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Disable freewheeling on the synth.",
           "since": "0.2.0",
-          "params": [
+          "sections": [
             {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
             }
-          ]
-        },
-        {
-          "name": "sfizz_get_unknown_opcodes",
-          "type": "SFIZZ_EXPORTED_API char *",
-          "brief": "Return a comma separated list of unknown opcodes.",
-          "description": "The caller has to free() the string returned. This function allocates memory, do not call on the audio thread.",
-          "since": "0.2.0",
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             }
           ]
         },
         {
           "name": "sfizz_should_reload_file",
-          "type": "SFIZZ_EXPORTED_API bool",
+          "type": "bool",
           "brief": "Check if the SFZ should be reloaded.",
-          "description": "Depending on the platform this can create file descriptors.",
-          "return": "<b style='color:blue'>true</b> if any included files (including the root file) have been modified since the sfz file was loaded, <b style='color:blue'>false</b> otherwise.",
+          "description": "<p>Depending on the platform this can create file descriptors.</p>",
           "since": "0.2.0",
+          "return": "<b>true</b> if any included files (including the root file) have been modified since the sfz file was loaded, <b>false</b> otherwise.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             }
           ]
         },
         {
           "name": "sfizz_should_reload_scala",
-          "type": "SFIZZ_EXPORTED_API bool",
+          "type": "bool",
           "brief": "Check if the scala file should be reloaded.",
-          "description": "Depending on the platform this can create file descriptors.",
-          "return": "<b style='color:blue'>true</b> if the scala file has been modified since loading.",
+          "description": "<p>Depending on the platform this can create file descriptors.</p>",
           "since": "0.4.0",
+          "return": "<b>true</b> if the scala file has been modified since loading.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             }
           ]
         },
         {
-          "name": "sfizz_enable_logging",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Enable logging of timings to sidecar CSV files.",
-          "since": "0.3.0",
-          "note": "This can produce many outputs so use with caution.",
-          "params": [
+          "name": "sfizz_should_reload_kbm",
+          "type": "bool",
+          "brief": "Check if the KBM file should be reloaded.",
+          "description": "<p>Depending on the platform this can create file descriptors.</p>",
+          "return": "<b>true</b> if the KBM file has been modified since loading.",
+          "sections": [
             {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "prefix",
-              "type": "const char *",
-              "description": "The prefix."
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
             }
-          ]
-        },
-        {
-          "name": "sfizz_disable_logging",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Disable logging.",
-          "since": "0.3.0",
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_set_logging_prefix",
-          "type": "SFIZZ_EXPORTED_API SFIZZ_DEPRECATED_API void",
-          "brief": "Enable logging of timings to sidecar CSV files.",
-          "since": "0.3.2",
-          "note": "This can produce many outputs so use with caution.",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "prefix",
-              "type": "const char *",
-              "description": "The prefix."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             }
           ]
         },
         {
           "name": "sfizz_all_sound_off",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Shuts down the current processing, clear buffers and reset the voices.",
           "since": "0.3.2",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_add_external_definitions",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Add external definitions prior to loading.",
-          "since": "0.4.0",
-          "note": "These do not get reset by loading or resetting the synth. You need to call <a href='#sfizz_clear_external_definitions'>sfizz_clear_external_definitions()</a> to erase them.",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "id",
-              "type": "const char *",
-              "description": "The definition variable name."
-            },
-            {
-              "name": "value",
-              "type": "const char *",
-              "description": "The definition value."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_clear_external_definitions",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Clears external definitions for the next file loading.",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_num_key_labels",
-          "type": "SFIZZ_EXPORTED_API unsigned int",
-          "brief": "Get the number of key labels registered in the current sfz file.",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_key_label_number",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Get the key number for the label registered at index label_index.",
-          "return": "the number or SFIZZ_OUT_OF_BOUNDS_LABEL_INDEX if the index is out of bounds.",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "label_index",
-              "type": "int",
-              "description": "The label index."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_key_label_text",
-          "type": "SFIZZ_EXPORTED_API const char *",
-          "brief": "Get the key text for the label registered at index label_index.",
-          "return": "the label or <b>nullptr</b> if the index is out of bounds.",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "label_index",
-              "type": "int",
-              "description": "The label index."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_num_cc_labels",
-          "type": "SFIZZ_EXPORTED_API unsigned int",
-          "brief": "Get the number of CC labels registered in the current sfz file.",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_cc_label_number",
-          "type": "SFIZZ_EXPORTED_API int",
-          "brief": "Get the CC number for the label registered at index label_index.",
-          "return": "the number or SFIZZ_OUT_OF_BOUNDS_LABEL_INDEX if the index is out of bounds.",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "label_index",
-              "type": "int",
-              "description": "The label index."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_cc_label_text",
-          "type": "SFIZZ_EXPORTED_API const char *",
-          "brief": "Get the CC text for the label registered at index label_index.",
-          "return": "the label or <b>nullptr</b> if the index is out of bounds.",
-          "since": "0.4.0",
-          "params": [
-            {
-              "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
-            },
-            {
-              "name": "label_index",
-              "type": "int",
-              "description": "The label index."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_free_memory",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Free a block of memory allocated by the library.",
-          "description": "1.0.0",
-          "params": [
-            {
-              "name": "ptr",
-              "type": "void *",
-              "description": "The address of the memory to free."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             }
           ]
         },
         {
           "name": "sfizz_create_client",
-          "type": "SFIZZ_EXPORTED_API <a href='#sfizz_client_t'>sfizz_client_t</a> *",
+          "type": "<a href=\"#sfizz_client_t\">sfizz_client_t</a> *",
           "brief": "Create a new messaging client.",
-          "return": "The new client.",
           "since": "1.0.0",
+          "return": "The new client.",
           "params": [
             {
               "name": "data",
               "type": "void *",
-              "description": "The opaque data pointer which is passed to the receiver."
+              "description": "<p>The opaque data pointer which is passed to the receiver.</p>"
             }
           ]
         },
         {
           "name": "sfizz_delete_client",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Destroy a messaging client.",
           "since": "1.0.0",
           "params": [
             {
               "name": "client",
-              "type": "<a href='#sfizz_client_t'>sfizz_client_t</a> *",
-              "description": "The client."
-            }
-          ]
-        },
-        {
-          "name": "sfizz_get_client_data",
-          "type": "SFIZZ_EXPORTED_API void *",
-          "brief": "Get the client data.",
-          "return": "The client data.",
-          "since": "1.0.0",
-          "params": [
-            {
-              "name": "client",
-              "type": "<a href='#sfizz_client_t'>sfizz_client_t</a> *",
-              "description": "The client."
+              "type": "<a href=\"#sfizz_client_t\">sfizz_client_t</a> *",
+              "description": "<p>The client.</p>"
             }
           ]
         },
         {
           "name": "sfizz_set_receive_callback",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Set the function which receives reply messages from the synth engine.",
           "since": "1.0.0",
           "params": [
             {
               "name": "client",
-              "type": "<a href='#sfizz_client_t'>sfizz_client_t</a> *",
-              "description": "The client."
+              "type": "<a href=\"#sfizz_client_t\">sfizz_client_t</a> *",
+              "description": "<p>The client.</p>"
             },
             {
               "name": "receive",
-              "type": "<a href='#sfizz_receive_t'>sfizz_receive_t</a> *",
-              "description": "The pointer to the receiving function."
+              "type": "<a href=\"../sfizz_message.h/#sfizz_receive_t\">sfizz_receive_t</a> *",
+              "description": "<p>The pointer to the receiving function.</p>"
             }
           ]
         },
         {
           "name": "sfizz_send_message",
-          "type": "SFIZZ_EXPORTED_API void",
+          "type": "void",
           "brief": "Send a message to the synth engine.",
+          "description": "<p>The messages under /regionN change the values which the region already has. They can't add a CC, a filter, an EQ or an envelope to it, nor change its keys, keyswitches, trigger, pedal CCs or group: change the SFZ text and load it again for that. A value for a CC or an envelope that the region doesn't have is ignored, with a warning in the log.</p>",
           "since": "1.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>RT:</b> the function must be invoked from the Real-time thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
               "name": "client",
-              "type": "<a href='#sfizz_client_t'>sfizz_client_t</a> *",
-              "description": "The client sending the message."
+              "type": "<a href=\"#sfizz_client_t\">sfizz_client_t</a> *",
+              "description": "<p>The client sending the message.</p>"
             },
             {
               "name": "delay",
               "type": "int",
-              "description": "The delay of the message in the block, in samples."
+              "description": "<p>The delay of the message in the block, in samples.</p>"
             },
             {
               "name": "path",
               "type": "const char *",
-              "description": "The OSC address pattern."
+              "description": "<p>The OSC address pattern.</p>"
             },
             {
               "name": "sig",
               "type": "const char *",
-              "description": "The OSC type tag string."
+              "description": "<p>The OSC type tag string.</p>"
             },
             {
               "name": "args",
-              "type": "const <a href='#sfizz_arg_t'>sfizz_arg_t</a> *",
-              "description": "The OSC arguments, whose number and format is determined the type tag string."
+              "type": "const <a href=\"../sfizz_message.h/#sfizz_arg_t\">sfizz_arg_t</a> *",
+              "description": "<p>The OSC arguments, whose number and format is determined the type tag string.</p>"
             }
           ]
         },
         {
-          "name": "sfizz_set_broadcast_callback",
-          "type": "SFIZZ_EXPORTED_API void",
-          "brief": "Set the function which receives broadcast messages from the synth engine.",
-          "since": "1.0.0",
+          "name": "sfizz_query_instrument",
+          "type": "bool",
+          "brief": "Ask for information about the last loaded instrument.",
+          "description": "<p>The answer is written to <code>value</code> on the calling thread without allocating. Any returned string (<code>s</code>) or blob data (<code>b</code>) belongs to the synth and is valid until the next call that loads an SFZ file or string (even if that load fails), or until the synth is freed.</p><p>It only covers what does not change after the load; use <a href=\"#sfizz_send_message\">sfizz_send_message()</a> on the audio thread for the rest, such as <code>/region&amp;/...</code>. All paths below except <code>/num_missing_files</code> and <code>/missing_file&amp;</code> work with <a href=\"#sfizz_send_message\">sfizz_send_message()</a> too.</p><p>In these paths, <code>&amp;</code> stands for a number, such as <code>/cc74/label</code>.</p><table class=\"table table-sm\"><tr><th>Path</th><th>Type</th><th>Meaning</th></tr>\n<tr><td><code>/num_regions</code></td><td><code>i</code></td><td>Number of regions, see below</td></tr>\n<tr><td><code>/num_groups</code></td><td><code>i</code></td><td>Number of groups</td></tr>\n<tr><td><code>/num_masters</code></td><td><code>i</code></td><td>Number of masters</td></tr>\n<tr><td><code>/num_curves</code></td><td><code>i</code></td><td>Number of curves</td></tr>\n<tr><td><code>/num_samples</code></td><td><code>i</code></td><td>Number of preloaded samples</td></tr>\n<tr><td><code>/num_outputs</code></td><td><code>i</code></td><td>Number of stereo outputs</td></tr>\n<tr><td><code>/key/slots</code></td><td><code>b</code></td><td>Keys that play a region, one bit for each key</td></tr>\n<tr><td><code>/key&amp;/label</code></td><td><code>s</code>, <code>N</code></td><td>Label of a key, or nothing</td></tr>\n<tr><td><code>/sw/last/slots</code></td><td><code>b</code></td><td>Keyswitches, one bit for each key</td></tr>\n<tr><td><code>/sw/last/&amp;/label</code></td><td><code>s</code>, <code>N</code></td><td>Label of a keyswitch, or nothing</td></tr>\n<tr><td><code>/octave_offset</code></td><td><code>i</code></td><td>Value of <code>octave_offset</code></td></tr>\n<tr><td><code>/note_offset</code></td><td><code>i</code></td><td>Value of <code>note_offset</code></td></tr>\n<tr><td><code>/cc/slots</code></td><td><code>b</code></td><td>CCs that the instrument uses, effects included, one bit for each CC</td></tr>\n<tr><td><code>/cc&amp;/label</code></td><td><code>s</code>, <code>N</code></td><td>Label of a CC, or nothing</td></tr>\n<tr><td><code>/cc&amp;/default</code></td><td><code>f</code></td><td>Default value of a CC, from 0 to 1</td></tr>\n<tr><td><code>/sustain_or_sostenuto/slots</code></td><td><code>b</code></td><td>CCs used as sustain or sostenuto pedals, one bit for each CC</td></tr>\n<tr><td><code>/root_path</code></td><td><code>s</code></td><td>Directory of the file</td></tr>\n<tr><td><code>/image</code></td><td><code>s</code></td><td>Background image</td></tr>\n<tr><td><code>/image_controls</code></td><td><code>s</code></td><td>Image of the controls</td></tr>\n<tr><td><code>/num_unknown_opcodes</code></td><td><code>i</code></td><td>Number of unknown opcodes in the file</td></tr>\n<tr><td><code>/unknown_opcode&amp;</code></td><td><code>s</code></td><td>Name of an unknown opcode</td></tr>\n<tr><td><code>/num_missing_files</code></td><td><code>i</code></td><td>Number of files that the last load did not find, see below</td></tr>\n<tr><td><code>/missing_file&amp;</code></td><td><code>s</code></td><td>Path of a missing file, in UTF-8</td></tr></table><p>The regions are all the <code>&lt;region&gt;</code> of the file, and the N of the <code>/regionN/...</code> messages is the position in the file, starting at 0. A region whose sample is missing or unreadable keeps its number but never plays, and <code>/regionN/enabled</code> replies false for it.</p><p>The missing files are the SFZ file itself, the files that it includes and the samples of its regions, each one once. A load which fails also sets them. The samples can change once a missing included file is there, since it can define their folder or more regions: load again until nothing is missing. After a load from a source, the paths are those that the source is asked for.</p>",
+          "since": "2.0.0",
+          "return": "<b>false</b> if there is no answer: this is another path, or its number is out of range.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
           "params": [
             {
               "name": "synth",
-              "type": "<a href='#sfizz_synth_t'>sfizz_synth_t</a> *",
-              "description": "The synth."
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             },
             {
-              "name": "broadcast",
-              "type": "<a href='#sfizz_receive_t'>sfizz_receive_t</a> *",
-              "description": "The pointer to the receiving function."
+              "name": "path",
+              "type": "const char *",
+              "description": "<p>The path to read.</p>"
+            },
+            {
+              "name": "value",
+              "type": "<a href=\"../sfizz_message.h/#sfizz_value_t\">sfizz_value_t</a> *",
+              "description": "<p>The typed value; unchanged if there is no answer.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_subscribe",
+          "type": "void",
+          "brief": "Subscribe a client to a log, trace or event path (see SFIZZ_PATH_LOG_*, SFIZZ_PATH_TRACE_* and SFIZZ_PATH_EVENT_*).",
+          "description": "<p>The client's receive callback is invoked synchronously from whichever thread emits the message, and must therefore be real-time safe (no allocation, no locks, no I/O). Trace events under \"/trace/*\" are emitted on the real-time thread; text log messages under \"/log/*\" may be emitted concurrently from the real-time thread, background sample-loading threads, or the control thread, so live subscribers to \"/log/*\" must also be thread-safe. Engine events under \"/event/*\" are emitted on the thread that caused the change: SFIZZ_PATH_EVENT_LOADED on the control thread that loaded the file, and SFIZZ_PATH_EVENT_KEYSWITCH on the real-time thread. The path may end in \"/*\" to match direct children (OSC 1.0) or \"//*\" to match a whole subtree at any depth (OSC 1.1). Subscribing is what enables the corresponding messages; without a subscriber the log calls have no effect.</p><p>There are two API surfaces, for two usage patterns:</p><ol><li><p>Live events (voice start/end/stolen, trace parameters) via subscribe(). The callback runs on the RT thread, so it should only copy the arguments into its own lock-free structure:</p><pre><code class=\"language-c\">void onMessage(void* data, int delay, const char* path, const char* sig, const sfizz_arg_t* args)\n{\n    if (!strcmp(path, SFIZZ_PATH_TRACE_VOICE_STARTED) &amp;&amp; !strcmp(sig, \"iiifi\")) {\n        int32_t voiceId = args[0].i;\n        int32_t regionIndex = args[1].i;\n        int32_t note = args[2].i;\n        float velocity = args[3].f;\n        int32_t trigger = args[4].i; // 0: note-on, 1: note-off, 2: CC\n        pushToRtSafeQueue(data, delay, voiceId, regionIndex, note, velocity, trigger);\n    }\n}\nsfizz_client_t* client = sfizz_create_client(myData);\nsfizz_set_receive_callback(client, &amp;onMessage);\nsfizz_subscribe(synth, \"/trace/voice/*\", client); // all voice events</code></pre></li><li><p>Text log messages (/log/debug, /log/info, ...) via buffering: enable <a href=\"#sfizz_set_log_buffering_enabled\">sfizz_set_log_buffering_enabled()</a>, then call <a href=\"#sfizz_pump_log\">sfizz_pump_log()</a> from the control thread (e.g. a timer or idle callback) to write them to a file or console. This is the pattern used by the sfizz_render offline renderer; the JACK client additionally subscribes to voice events and counts them on the RT thread:</p><pre><code class=\"language-c\">void onLogRecord(void* data, const sfizz_log_record_t* record)\n{\n    fprintf(stderr, \"[%d] %.*s\\n\", record-&gt;delay, (int)record-&gt;length, record-&gt;text);\n}\nsfizz_set_log_buffering_enabled(synth, true);\n// ... later, from the control thread:\nsfizz_pump_log(synth, &amp;onLogRecord, NULL);</code></pre></li></ol>",
+          "since": "2.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
+          "params": [
+            {
+              "name": "synth",
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
+            },
+            {
+              "name": "path",
+              "type": "const char *",
+              "description": "<p>The log/trace/event path, e.g. SFIZZ_PATH_TRACE_VOICE_STARTED, \"/trace/voice/*\", \"/event/*\", or \"/trace//*\".</p>"
+            },
+            {
+              "name": "client",
+              "type": "<a href=\"#sfizz_client_t\">sfizz_client_t</a> *",
+              "description": "<p>The client receiving the messages.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_unsubscribe",
+          "type": "void",
+          "brief": "Unsubscribe a client from a log, trace or event path.",
+          "since": "2.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
+          "params": [
+            {
+              "name": "synth",
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
+            },
+            {
+              "name": "path",
+              "type": "const char *",
+              "description": "<p>The log/trace/event path to unsubscribe from.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_set_log_buffering_enabled",
+          "type": "void",
+          "brief": "Enable or disable buffering of text log messages (/log/debug, /log/info, ...).",
+          "description": "<p>When enabled and no client is subscribed to a text path, the messages are buffered in a lock-free queue instead of being delivered live, and can be retrieved from the control thread with <a href=\"#sfizz_pump_log\">sfizz_pump_log()</a>. Buffering is disabled by default.</p>",
+          "since": "2.0.0",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
+          "params": [
+            {
+              "name": "synth",
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
+            },
+            {
+              "name": "enabled",
+              "type": "bool",
+              "description": "<p>Whether to buffer text log messages.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_pump_log",
+          "type": "int",
+          "brief": "Pump the buffered text log messages to a sink.",
+          "description": "<p>Pops all currently buffered log records and passes them to the sink. The record text is only valid during the sink call.</p>",
+          "since": "2.0.0",
+          "return": "The number of records pumped.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
+          "params": [
+            {
+              "name": "synth",
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
+            },
+            {
+              "name": "sink",
+              "type": "<a href=\"../sfizz_message.h/#sfizz_log_sink_t\">sfizz_log_sink_t</a> *",
+              "description": "<p>The function receiving the log records.</p>"
             },
             {
               "name": "data",
               "type": "void *",
-              "description": "The opaque data pointer which is passed to the receiver."
+              "description": "<p>The opaque data pointer passed to the sink.</p>"
+            }
+          ]
+        },
+        {
+          "name": "sfizz_get_dropped_log_count",
+          "type": "uint64_t",
+          "brief": "Get the number of log records dropped because the buffer was full.",
+          "since": "2.0.0",
+          "return": "The number of dropped log records since the synth was created.",
+          "sections": [
+            {
+              "title": "Thread-safety constraints",
+              "text": "<ul><li><b>CT:</b> the function must be invoked from the Control thread</li></ul>"
+            }
+          ],
+          "params": [
+            {
+              "name": "synth",
+              "type": "<a href=\"#sfizz_synth_t\">sfizz_synth_t</a> *",
+              "description": "<p>The synth.</p>"
             }
           ]
         }
