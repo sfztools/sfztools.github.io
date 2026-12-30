@@ -17,6 +17,8 @@ developers to create instruments of their own, taking advantage of the abilities
     href="downloads"
   ><i class="fa fa-download pr-2" aria-hidden="true"></i> Get sfizz</a></p>
 
+<p><img src="/assets/img/sfizz/window.png" class="img-fluid" width="775" alt="The window of sfizz with an organ: its controls, key switches and keyboard, with a chord playing"></p>
+
 ## Features
 
 - **SFZ compatible**
